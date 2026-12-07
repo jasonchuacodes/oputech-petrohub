@@ -19,6 +19,7 @@ import {
   type AddUserFormValues,
 } from './user-form.schema'
 import { getRoleLabel, RoleSelectSheet, type ManageableUserRole } from './role-select-sheet'
+import { AdminTenantsField } from './admin-tenants-section'
 
 type AddUserSheetProps = {
   open: boolean
@@ -31,6 +32,7 @@ const defaultValues: AddUserFormValues = {
   username: '',
   password: '',
   role: 'member',
+  tenantIds: [],
 }
 
 const assignableRoles = ['member', 'admin'] as const satisfies readonly ManageableUserRole[]
@@ -54,10 +56,17 @@ export function AddUserSheet({ open, tenantId, actorRole, onClose }: AddUserShee
     resolver: zodResolver(addUserFormSchema),
   })
   const selectedRole = useWatch({ control, name: 'role' }) ?? 'member'
+  const selectedTenantIds = useWatch({ control, name: 'tenantIds' }) ?? []
+  const managesTenants = actorRole === 'superadmin'
 
   const resetForm = useCallback(() => {
-    reset(defaultValues)
-  }, [reset])
+    reset({ ...defaultValues, tenantIds: [tenantId] })
+  }, [reset, tenantId])
+
+  // New administrators start with the current tenant selected.
+  useEffect(() => {
+    if (open) reset({ ...defaultValues, tenantIds: [tenantId] })
+  }, [open, reset, tenantId])
 
   const close = useCallback(() => {
     if (createUser.isPending) return
@@ -83,6 +92,11 @@ export function AddUserSheet({ open, tenantId, actorRole, onClose }: AddUserShee
   if (!open) return null
 
   const submit = handleSubmit(async (values) => {
+    const sendTenants = managesTenants && values.role === 'admin'
+    if (sendTenants && values.tenantIds.length === 0) {
+      setError('tenantIds', { message: 'Assign at least one tenant.' })
+      return
+    }
     try {
       await createUser.mutateAsync({
         tenantId,
@@ -90,6 +104,7 @@ export function AddUserSheet({ open, tenantId, actorRole, onClose }: AddUserShee
           username: values.username.trim().toLowerCase(),
           password: values.password,
           role: actorRole === 'admin' ? 'member' : values.role,
+          ...(sendTenants ? { tenantIds: values.tenantIds } : {}),
         },
       })
       resetForm()
@@ -208,6 +223,20 @@ export function AddUserSheet({ open, tenantId, actorRole, onClose }: AddUserShee
                 </Button>
               )}
             </FormField>
+
+            {managesTenants && selectedRole === 'admin' && (
+              <div className="flex flex-col gap-2">
+                <span className="text-sm font-medium text-text-heading">Tenant access</span>
+                <AdminTenantsField
+                  value={selectedTenantIds}
+                  disabled={createUser.isPending}
+                  error={errors.tenantIds?.message}
+                  onChange={(next) =>
+                    setValue('tenantIds', next, { shouldDirty: true, shouldValidate: true })
+                  }
+                />
+              </div>
+            )}
 
             <RoleSelectSheet
               open={roleOptions.open}

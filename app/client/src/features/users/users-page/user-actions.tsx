@@ -165,7 +165,12 @@ export function UserActions({
       )}
 
       {detailsView === 'view' && (
-        <ViewUserSheet tenantId={tenantId} user={user} onClose={() => setDetailsView(null)} />
+        <ViewUserSheet
+          tenantId={tenantId}
+          user={user}
+          actorRole={actorRole}
+          onClose={() => setDetailsView(null)}
+        />
       )}
       {detailsView === 'edit' && (
         <EditUserSheet

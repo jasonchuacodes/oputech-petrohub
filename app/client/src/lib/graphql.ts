@@ -83,4 +83,42 @@ function isAuthenticationError(error: unknown): boolean {
   )
 }
 
-export const graphqlClient = { request }
+const tenantAccessLostListeners = new Set<(tenantId: string) => void>()
+
+/** Notified when a tenant-scoped request fails because access to that tenant was revoked. */
+export function onTenantAccessLost(listener: (tenantId: string) => void): () => void {
+  tenantAccessLostListeners.add(listener)
+  return () => {
+    tenantAccessLostListeners.delete(listener)
+  }
+}
+
+export function isTenantAccessLostError(error: unknown): boolean {
+  if (!(error instanceof ClientError)) return false
+  return Boolean(
+    error.response.errors?.some((item) => {
+      const originalError = item.extensions?.originalError as
+        | { details?: { reason?: unknown } }
+        | undefined
+      return originalError?.details?.reason === 'TENANT_ACCESS_UNAVAILABLE'
+    }),
+  )
+}
+
+async function requestWithTenantAccessCheck<TResult, TVariables extends object>(
+  document: TypedDocumentNode<TResult, TVariables>,
+  variables?: TVariables,
+  context: RequestContext = {},
+): Promise<TResult> {
+  try {
+    return await request(document, variables, context)
+  } catch (error) {
+    const tenantId = context.tenantId
+    if (tenantId && isTenantAccessLostError(error)) {
+      tenantAccessLostListeners.forEach((listener) => listener(tenantId))
+    }
+    throw error
+  }
+}
+
+export const graphqlClient = { request: requestWithTenantAccessCheck }

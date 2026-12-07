@@ -13,7 +13,8 @@
     "test:watch": "jest --watch",
     "register-superadmin": "tsx scripts/register-superadmin.ts",
     "db:clear": "tsx scripts/clear-database.ts",
-    "db:indexes": "tsx scripts/ensure-indexes.ts"
+    "db:indexes": "tsx scripts/ensure-indexes.ts",
+    "db:migrate-tenant-access": "tsx scripts/migrate-tenant-access.ts"
   },
   "dependencies": {
     "@apollo/server": "^5.5.1",

@@ -6,6 +6,8 @@ import { Model, Types } from 'mongoose'
 import { InvalidCredentialsException, InvalidSessionException } from '../../../common/exceptions'
 import { TenantService } from '../../tenants/tenant.service'
 import { UsersService } from '../../users/users.service'
+import { UserRole } from '../../users/schemas/user.schema'
+import { TenantAccessService } from '../../tenant-access/tenant-access.service'
 import { LoginInput } from '../auth.schemas'
 import { AuthenticatedActor } from '../auth.types'
 import { Session, SessionDocument } from '../schemas/session.schema'
@@ -24,6 +26,7 @@ export class SessionService {
     private readonly users: UsersService,
     private readonly tenants: TenantService,
     private readonly tokenService: SessionTokenService,
+    private readonly tenantAccess: TenantAccessService,
   ) {}
 
   async postSession(input: LoginInput): Promise<IssuedSession> {
@@ -67,7 +70,7 @@ export class SessionService {
     }
 
     return this.toIssuedSession(
-      this.toActor(user),
+      await this.toActor(user),
       accessCredential,
       refreshCredential.refreshToken,
       refreshCredential.dateTimeExpiration,
@@ -232,11 +235,16 @@ export class SessionService {
     return this.toActor(user)
   }
 
-  private toActor(user: Parameters<UsersService['toAuthenticatedUser']>[0]): AuthenticatedActor {
+  private async toActor(
+    user: Parameters<UsersService['toAuthenticatedUser']>[0],
+  ): Promise<AuthenticatedActor> {
+    const activeTenantIds =
+      user.role === UserRole.SUPERADMIN
+        ? []
+        : await this.tenantAccess.activeTenantIdsForUser(user._id)
     return {
       userId: user._id,
-      user: this.users.toAuthenticatedUser(user),
-      tenantDeactivationCutoffs: this.users.getTenantDeactivationCutoffs(user),
+      user: this.users.toAuthenticatedUser(user, activeTenantIds),
     }
   }
 

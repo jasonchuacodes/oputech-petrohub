@@ -40,6 +40,8 @@ export const addUserFormSchema = z.object({
     .min(6, 'Use at least 6 characters.')
     .max(128, 'Use no more than 128 characters.'),
   role: roleSchema.default('member'),
+  // Superadmin only: tenants for a new administrator.
+  tenantIds: z.array(z.string()).default([]),
 })
 
 export const editUserFormSchema = z.object({
@@ -53,6 +55,8 @@ export const editUserFormSchema = z.object({
   tin: optionalIdentifierSchema,
   birthday: optionalBirthdaySchema,
   address: optionalAddressSchema,
+  // Superadmin only: an administrator's tenants, saved with the rest of the form.
+  tenantIds: z.array(z.string()).default([]),
 })
 
 export const resetPasswordFormSchema = z.object({

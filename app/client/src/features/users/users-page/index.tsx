@@ -121,6 +121,7 @@ function TenantUsersPage({
         <ViewUserSheet
           tenantId={tenantId}
           user={selectedUser}
+          actorRole={actorRole}
           onClose={() => setSelectedUser(null)}
         />
       )}

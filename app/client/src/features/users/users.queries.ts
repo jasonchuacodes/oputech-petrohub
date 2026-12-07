@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
+  AdminTenantAccessDocument,
   CreateUserDocument,
   DeactivateUserDocument,
   ResetUserPasswordDocument,
@@ -25,6 +26,11 @@ const userKeys = {
     [...userKeys.tenant(tenantId), 'detail', userId] as const,
   list: (tenantId: string, availability: TenantUserAvailability, offset: number, limit: number) =>
     [...userKeys.tenant(tenantId), { availability, offset, limit }] as const,
+}
+
+const adminTenantAccessKeys = {
+  all: ['admin-tenant-access'] as const,
+  user: (userId: string) => ['admin-tenant-access', userId] as const,
 }
 
 export function useUserDetailsQuery(tenantId: string, userId: string) {
@@ -71,7 +77,15 @@ export function useCreateUserMutation() {
   return useMutation({
     mutationFn: async ({ tenantId, input }: { tenantId: string; input: CreateUserInput }) =>
       (await graphqlClient.request(CreateUserDocument, { input }, { tenantId })).createUser,
-    onSuccess: async (_user, { tenantId }) => {
+    onSuccess: async (_user, { tenantId, input }) => {
+      // Tenant assignments can add or remove the user from other tenants' lists too.
+      if (input.tenantIds) {
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ['users'] }),
+          queryClient.invalidateQueries({ queryKey: adminTenantAccessKeys.all }),
+        ])
+        return
+      }
       await queryClient.invalidateQueries({ queryKey: userKeys.tenant(tenantId) })
     },
   })
@@ -82,7 +96,15 @@ export function useUpdateUserMutation() {
   return useMutation({
     mutationFn: async ({ tenantId, input }: { tenantId: string; input: UpdateUserInput }) =>
       (await graphqlClient.request(UpdateUserDocument, { input }, { tenantId })).updateUser,
-    onSuccess: async (_user, { tenantId }) => {
+    onSuccess: async (_user, { tenantId, input }) => {
+      // Tenant assignments can add or remove the user from other tenants' lists too.
+      if (input.tenantIds) {
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ['users'] }),
+          queryClient.invalidateQueries({ queryKey: adminTenantAccessKeys.all }),
+        ])
+        return
+      }
       await queryClient.invalidateQueries({ queryKey: userKeys.tenant(tenantId) })
     },
   })
@@ -114,5 +136,16 @@ export function useResetUserPasswordMutation() {
     onSuccess: async (_user, { tenantId }) => {
       await queryClient.invalidateQueries({ queryKey: userKeys.tenant(tenantId) })
     },
+  })
+}
+
+export function useAdminTenantAccessQuery(userId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: adminTenantAccessKeys.user(userId),
+    queryFn: async () =>
+      (await graphqlClient.request(AdminTenantAccessDocument, { input: { userId } }))
+        .adminTenantAccess,
+    enabled,
+    refetchOnWindowFocus: false,
   })
 }

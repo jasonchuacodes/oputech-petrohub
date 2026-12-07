@@ -12,6 +12,7 @@ import type { UserRole } from '~/generated/graphql'
 import { useDisclosure } from '~/hooks/useDisclosure'
 import { isUsernameConflict } from '../user-errors'
 import {
+  useAdminTenantAccessQuery,
   useUpdateUserMutation,
   useUserDetailsQuery,
   type UserDetails,
@@ -23,6 +24,7 @@ import {
   type EditUserFormValues,
 } from './user-form.schema'
 import { getRoleLabel, RoleSelectSheet, type ManageableUserRole } from './role-select-sheet'
+import { AdminTenantsField } from './admin-tenants-section'
 
 const assignableRoles = ['member', 'admin'] as const satisfies readonly ManageableUserRole[]
 const emptyValues: EditUserFormValues = {
@@ -36,6 +38,7 @@ const emptyValues: EditUserFormValues = {
   pagibig: '',
   philhealth: '',
   tin: '',
+  tenantIds: [],
 }
 
 type EditUserSheetProps = {
@@ -47,6 +50,10 @@ type EditUserSheetProps = {
 
 export function EditUserSheet({ tenantId, user, actorRole, onClose }: EditUserSheetProps) {
   const details = useUserDetailsQuery(tenantId, user.id)
+  const managesTenants = actorRole === 'superadmin'
+  const needsTenantAccess = managesTenants && user.role === 'admin'
+  const tenantAccess = useAdminTenantAccessQuery(user.id, needsTenantAccess)
+  const loading = details.isPending || (needsTenantAccess && tenantAccess.isPending)
   const updateUser = useUpdateUserMutation()
   const roleOptions = useDisclosure()
   const {
@@ -63,10 +70,14 @@ export function EditUserSheet({ tenantId, user, actorRole, onClose }: EditUserSh
     resolver: zodResolver(editUserFormSchema),
   })
   const selectedRole = useWatch({ control, name: 'role' }) ?? 'member'
-
+  const selectedTenantIds = useWatch({ control, name: 'tenantIds' }) ?? []
   useEffect(() => {
-    if (details.data && !isDirty) reset(toFormValues(details.data))
-  }, [details.data, isDirty, reset])
+    if (!details.data || isDirty) return
+    if (needsTenantAccess && !tenantAccess.data) return
+    // Members (or admins viewed by non-superadmins) start from the current tenant.
+    const tenantIds = tenantAccess.data?.map((item) => item.tenantId) ?? [tenantId]
+    reset(toFormValues(details.data, tenantIds))
+  }, [details.data, tenantAccess.data, needsTenantAccess, isDirty, reset, tenantId])
 
   const close = useCallback(() => {
     if (updateUser.isPending) return
@@ -75,6 +86,11 @@ export function EditUserSheet({ tenantId, user, actorRole, onClose }: EditUserSh
   }, [onClose, roleOptions, updateUser.isPending])
 
   const submit = handleSubmit(async (values) => {
+    const sendTenants = managesTenants && values.role === 'admin'
+    if (sendTenants && values.tenantIds.length === 0) {
+      setError('tenantIds', { message: 'Assign at least one tenant.' })
+      return
+    }
     try {
       await updateUser.mutateAsync({
         tenantId,
@@ -90,6 +106,7 @@ export function EditUserSheet({ tenantId, user, actorRole, onClose }: EditUserSh
           pagibig: values.pagibig || null,
           philhealth: values.philhealth || null,
           tin: values.tin || null,
+          ...(sendTenants ? { tenantIds: values.tenantIds } : {}),
         },
       })
       onClose()
@@ -113,11 +130,11 @@ export function EditUserSheet({ tenantId, user, actorRole, onClose }: EditUserSh
       manageFocus
       onClose={close}
     >
-      {details.isPending ? (
+      {loading ? (
         <div className="flex min-h-48 items-center justify-center px-5 pb-5">
           <Spinner className="size-5" />
         </div>
-      ) : details.isError ? (
+      ) : details.isError || !details.data ? (
         <div className="flex min-h-48 flex-col items-center justify-center gap-3 px-5 pb-5 text-center">
           <p className="text-sm text-text-secondary">Unable to load user details.</p>
           <Button type="button" variant="outline" size="sm" onClick={() => void details.refetch()}>
@@ -187,6 +204,23 @@ export function EditUserSheet({ tenantId, user, actorRole, onClose }: EditUserSh
                 </FormField>
               </div>
             </FormSection>
+
+            {managesTenants && selectedRole === 'admin' && (
+              <FormSection title="Tenant access">
+                <AdminTenantsField
+                  value={selectedTenantIds}
+                  disabled={updateUser.isPending}
+                  error={errors.tenantIds?.message}
+                  knownTenants={tenantAccess.data?.map((item) => ({
+                    id: item.tenantId,
+                    name: item.tenantName,
+                  }))}
+                  onChange={(next) =>
+                    setValue('tenantIds', next, { shouldDirty: true, shouldValidate: true })
+                  }
+                />
+              </FormSection>
+            )}
 
             <FormSection title="Personal information">
               <div className="flex flex-col gap-4 md:flex-row">
@@ -314,8 +348,9 @@ export function EditUserSheet({ tenantId, user, actorRole, onClose }: EditUserSh
   )
 }
 
-function toFormValues(user: UserDetails): EditUserFormValues {
+function toFormValues(user: UserDetails, tenantIds: string[]): EditUserFormValues {
   return {
+    tenantIds,
     username: user.username,
     firstName: user.firstName ?? '',
     lastName: user.lastName ?? '',

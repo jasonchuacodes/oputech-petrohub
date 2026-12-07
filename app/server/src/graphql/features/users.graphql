@@ -2,6 +2,7 @@ extend type Query {
   users(input: UsersInput!): UserPage!
   userDetails(input: UserDetailsInput!): UserDetails!
   myProfile: UserDetails!
+  adminTenantAccess(input: AdminTenantAccessInput!): [AdminTenantAccess!]!
 }
 
 extend type Mutation {
@@ -11,6 +12,29 @@ extend type Mutation {
   resetUserPassword(input: ResetUserPasswordInput!): User!
   updateMyProfile(input: UpdateMyProfileInput!): User!
   deleteUser(input: DeleteUserInput!): Boolean! @deprecated(reason: "Use deactivateUser")
+  assignAdminToTenant(input: AdminTenantAssignmentInput!): [AdminTenantAccess!]!
+  revokeAdminFromTenant(input: AdminTenantAssignmentInput!): [AdminTenantAccess!]!
+  setAdminTenants(input: SetAdminTenantsInput!): [AdminTenantAccess!]!
+}
+
+input SetAdminTenantsInput {
+  userId: ObjectId!
+  tenantIds: [ObjectId!]!
+}
+
+input AdminTenantAccessInput {
+  userId: ObjectId!
+}
+
+input AdminTenantAssignmentInput {
+  userId: ObjectId!
+  tenantId: ObjectId!
+}
+
+type AdminTenantAccess {
+  tenantId: ObjectId!
+  tenantName: String!
+  grantedAt: String!
 }
 
 input UsersInput {
@@ -27,6 +51,8 @@ input CreateUserInput {
   username: String!
   password: String!
   role: UserRole = member
+  "Superadmin only, for administrators. Defaults to the active tenant."
+  tenantIds: [ObjectId!]
 }
 
 input UpdateMyProfileInput {
@@ -52,6 +78,8 @@ input UpdateUserInput {
   tin: String
   birthday: String
   address: String
+  "Superadmin only, for administrators: replaces tenant assignments in the same save."
+  tenantIds: [ObjectId!]
 }
 
 input DeleteUserInput {

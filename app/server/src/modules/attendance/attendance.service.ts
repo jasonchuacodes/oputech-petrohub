@@ -8,10 +8,10 @@ import {
 } from '../../common/exceptions'
 import { User, UserRole, UserStatus } from '../users/schemas/user.schema'
 import {
-  activeTenantMembershipFilter,
-  isTenantMembershipActive,
+  isTenantAccessActive,
+  TenantAccessService,
   TenantUserAvailability,
-} from '../users/user-tenant-membership'
+} from '../tenant-access/tenant-access.service'
 import { addLocalDays, assertLocalDate, currentWeek, datesBetween, localDateFor, startOfLocalDate } from './attendance-date'
 import {
   CheckInAttendanceInput,
@@ -34,10 +34,10 @@ type AttendanceScope = {
 
 type AttendanceSessionRecord = AttendanceSession & { _id: Types.ObjectId }
 type TimesheetDayRecord = TimesheetDay & { _id: Types.ObjectId }
-type MemberRecord = Pick<
-  User,
-  'firstName' | 'lastName' | 'username' | 'status' | 'tenantDeactivations'
-> & { _id: Types.ObjectId }
+type MemberRecord = Pick<User, 'firstName' | 'lastName' | 'username' | 'status'> & {
+  _id: Types.ObjectId
+  accessActive: boolean
+}
 type TenantTimezoneRecord = Pick<Tenant, 'timezone'> & { _id: Types.ObjectId }
 
 export type CalculatedTimesheetDay = {
@@ -63,6 +63,7 @@ export class AttendanceService {
     private readonly users: Model<User>,
     @InjectModel(Tenant.name)
     private readonly tenants: Model<Tenant>,
+    private readonly tenantAccess: TenantAccessService,
   ) {}
 
   async status(scope: AttendanceScope, now = new Date()) {
@@ -171,11 +172,15 @@ export class AttendanceService {
     datesBetween(range.startDate, range.endDate)
 
     const memberFilter = {
-      tenantIds: tenantId,
       role: UserRole.MEMBER,
       ...(filter.userId
-        ? { _id: filter.userId, status: { $in: [UserStatus.ACTIVE, UserStatus.DISABLED] } }
-        : activeTenantMembershipFilter(tenantId, now)),
+        ? {
+            _id: (await this.tenantAccess.findCurrent(filter.userId, tenantId))
+              ? filter.userId
+              : { $in: [] },
+            status: { $in: [UserStatus.ACTIVE, UserStatus.DISABLED] },
+          }
+        : await this.tenantAccess.userFilter(tenantId, TenantUserAvailability.ACTIVE, now)),
       ...(filter.search
         ? {
             $and: filter.search.split(/\s+/).map((term) => ({
@@ -240,7 +245,7 @@ export class AttendanceService {
       fullName: this.fullName(member),
       username: member.username,
       timezone,
-      availability: isTenantMembershipActive(member, tenantId)
+      availability: member.status === UserStatus.ACTIVE && member.accessActive
         ? TenantUserAvailability.ACTIVE
         : TenantUserAvailability.INACTIVE,
       days: dates.map((date) => calculated.get(this.dayKey(filter.userId, date))!),
@@ -464,20 +469,24 @@ export class AttendanceService {
     userId: Types.ObjectId,
     requireActive = true,
   ): Promise<MemberRecord> {
+    const access = await this.tenantAccess.findCurrent(userId, tenantId)
+    const accessActive = isTenantAccessActive(access)
+    if (!access || (requireActive && !accessActive)) {
+      throw new NotFoundException('User not found.')
+    }
     const member = await this.users
       .findOne({
         _id: userId,
-        tenantIds: tenantId,
         role: UserRole.MEMBER,
-        ...(requireActive
-          ? activeTenantMembershipFilter(tenantId)
-          : { status: { $in: [UserStatus.ACTIVE, UserStatus.DISABLED] } }),
+        status: requireActive
+          ? UserStatus.ACTIVE
+          : { $in: [UserStatus.ACTIVE, UserStatus.DISABLED] },
       })
-        .select('firstName lastName username status tenantDeactivations')
-      .lean<MemberRecord>()
+      .select('firstName lastName username status')
+      .lean<Omit<MemberRecord, 'accessActive'>>()
       .exec()
     if (!member) throw new NotFoundException('User not found.')
-    return member
+    return { ...member, accessActive }
   }
 
   private dayKey(userId: Types.ObjectId, localDate: string) {

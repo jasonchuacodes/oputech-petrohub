@@ -6,10 +6,17 @@ import { CurrentActor } from '../auth/decorators/current-actor.decorator'
 import { CurrentTenant } from '../auth/decorators/current-tenant.decorator'
 import { RequireRoles, RolesGuard } from '../auth/guards/roles.guard'
 import { TenantAccessGuard } from '../auth/guards/tenant-access.guard'
+import { SuperadminGuard } from '../auth/guards/superadmin.guard'
 import { AccessTokenGuard } from '../auth/session/guards/access-token.guard'
 import { UserRole } from './schemas/user.schema'
 import {
+  adminTenantAccessInputSchema,
+  AdminTenantAccessInput,
+  adminTenantAssignmentInputSchema,
+  AdminTenantAssignmentInput,
   createUserInputSchema,
+  setAdminTenantsInputSchema,
+  SetAdminTenantsInput,
   CreateUserInput,
   deactivateUserInputSchema,
   DeactivateUserInput,
@@ -38,20 +45,61 @@ export class UsersResolver {
   @UseGuards(...userManagementGuards)
   @RequireRoles(UserRole.SUPERADMIN, UserRole.ADMIN)
   users(
+    @CurrentActor() actor: AuthenticatedActor,
     @CurrentTenant() tenant: AuthorizedTenant,
     @Args('input', new ZodValidationPipe(usersInputSchema)) input: UsersInput,
   ): ReturnType<UsersService['listUsers']> {
-    return this.usersService.listUsers(this.toScope(tenant), input)
+    return this.usersService.listUsers(this.toActor(actor), this.toScope(tenant), input)
   }
 
   @Query('userDetails')
   @UseGuards(...userManagementGuards)
   @RequireRoles(UserRole.SUPERADMIN, UserRole.ADMIN)
   userDetails(
+    @CurrentActor() actor: AuthenticatedActor,
     @CurrentTenant() tenant: AuthorizedTenant,
     @Args('input', new ZodValidationPipe(userDetailsInputSchema)) input: UserDetailsInput,
   ): ReturnType<UsersService['getUserDetails']> {
-    return this.usersService.getUserDetails(this.toScope(tenant), input)
+    return this.usersService.getUserDetails(this.toActor(actor), this.toScope(tenant), input)
+  }
+
+  @Query('adminTenantAccess')
+  @UseGuards(AccessTokenGuard, SuperadminGuard)
+  adminTenantAccess(
+    @CurrentActor() actor: AuthenticatedActor,
+    @Args('input', new ZodValidationPipe(adminTenantAccessInputSchema))
+    input: AdminTenantAccessInput,
+  ) {
+    return this.usersService.listAdminTenantAccess(this.toActor(actor), input)
+  }
+
+  @Mutation('assignAdminToTenant')
+  @UseGuards(AccessTokenGuard, SuperadminGuard)
+  assignAdminToTenant(
+    @CurrentActor() actor: AuthenticatedActor,
+    @Args('input', new ZodValidationPipe(adminTenantAssignmentInputSchema))
+    input: AdminTenantAssignmentInput,
+  ) {
+    return this.usersService.assignAdminToTenant(this.toActor(actor), input)
+  }
+
+  @Mutation('setAdminTenants')
+  @UseGuards(AccessTokenGuard, SuperadminGuard)
+  setAdminTenants(
+    @CurrentActor() actor: AuthenticatedActor,
+    @Args('input', new ZodValidationPipe(setAdminTenantsInputSchema)) input: SetAdminTenantsInput,
+  ) {
+    return this.usersService.setAdminTenants(this.toActor(actor), input)
+  }
+
+  @Mutation('revokeAdminFromTenant')
+  @UseGuards(AccessTokenGuard, SuperadminGuard)
+  revokeAdminFromTenant(
+    @CurrentActor() actor: AuthenticatedActor,
+    @Args('input', new ZodValidationPipe(adminTenantAssignmentInputSchema))
+    input: AdminTenantAssignmentInput,
+  ) {
+    return this.usersService.revokeAdminFromTenant(this.toActor(actor), input)
   }
 
   @Query('myProfile')

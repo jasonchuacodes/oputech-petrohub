@@ -13,6 +13,7 @@ import { useSessionQuery } from '../auth/auth.queries'
 import type { AuthUser } from '../auth/auth.types'
 import { setActiveTenant, useActiveTenantId } from '../tenants/active-tenant'
 import { useTenantsQuery } from '../tenants/tenants.queries'
+import { onTenantAccessLost } from '~/lib/graphql'
 import {
   managementNavigation,
   navigation,
@@ -190,6 +191,11 @@ export function AppShell({ children }: { children: ReactNode }) {
       setActiveTenant(tenants.data[0].tenant.id)
     }
   }, [activeTenantId, tenants.data])
+
+  // A revoked tenant drops out of the tenants list; refetch right away so the effect
+  // above moves the user to a tenant they can still access.
+  const refetchTenants = tenants.refetch
+  useEffect(() => onTenantAccessLost(() => void refetchTenants()), [refetchTenants])
 
   const toggleSidebar = useCallback(() => {
     setSidebarCollapsedPreference(!isSidebarCollapsed)
