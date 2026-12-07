@@ -14,7 +14,19 @@ describe('user form schemas', () => {
       username: 'NewUser',
       password: 'secret password',
       role: 'member',
+      tenantIds: [],
     })
+  })
+
+  it('carries tenant selections for administrators', () => {
+    expect(
+      addUserFormSchema.parse({
+        username: 'new-admin',
+        password: 'secret password',
+        role: 'admin',
+        tenantIds: ['a', 'b'],
+      }).tenantIds,
+    ).toEqual(['a', 'b'])
   })
 
   it('preserves password whitespace', () => {

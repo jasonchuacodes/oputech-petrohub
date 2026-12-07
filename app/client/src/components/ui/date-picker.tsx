@@ -14,7 +14,6 @@ type DatePickerProps = {
   value: string
   timezone: string
   disabled?: boolean
-  /** Latest selectable date (YYYY-MM-DD), inclusive. */
   max?: string
   onChange: (value: string) => void
 }

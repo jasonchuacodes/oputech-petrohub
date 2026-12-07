@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common'
 import { InjectConnection, InjectModel } from '@nestjs/mongoose'
 import { hash } from 'argon2'
-import { Connection, FilterQuery, Model, Types } from 'mongoose'
+import { ClientSession, Connection, FilterQuery, Model, Types } from 'mongoose'
 import {
   ConflictException,
   ForbiddenException,
@@ -10,10 +10,21 @@ import {
 } from '../../common/exceptions'
 import { Session } from '../auth/schemas/session.schema'
 import { AttendanceService } from '../attendance/attendance.service'
-import { assertLocalDate, startOfLocalDate } from '../attendance/attendance-date'
-import { User, UserDocument, UserRole, UserStatus } from './schemas/user.schema'
-import { UserTenantDeactivation } from './schemas/user-tenant-deactivation.schema'
+import { assertLocalDate, localDateFor, startOfLocalDate } from '../attendance/attendance-date'
+import { Tenant, TenantStatus } from '../tenants/schemas/tenant.schema'
 import {
+  TenantAccessDeactivation,
+  TenantAccessRecord,
+} from '../tenant-access/schemas/tenant-access.schema'
+import {
+  isTenantAccessActive,
+  TenantAccessService,
+  TenantUserAvailability,
+} from '../tenant-access/tenant-access.service'
+import { User, UserDocument, UserRole, UserStatus } from './schemas/user.schema'
+import { UserDeactivationReason } from './schemas/user-tenant-deactivation.schema'
+import {
+  AdminTenantAccessInput,
   CreateUserInput,
   DeactivateUserInput,
   DeleteUserInput,
@@ -23,13 +34,6 @@ import {
   UpdateUserInput,
   UsersInput,
 } from './users.schemas'
-import {
-  activeTenantMembershipFilter,
-  getTenantDeactivation,
-  isTenantMembershipActive,
-  TenantUserAvailability,
-  tenantAvailabilityFilter,
-} from './user-tenant-membership'
 
 export type AuthenticatedUser = Pick<
   User,
@@ -38,10 +42,14 @@ export type AuthenticatedUser = Pick<
   | 'username'
   | 'status'
   | 'role'
-  | 'tenantIds'
   | 'currentTenantId'
   | 'tenantSelectionVersion'
-> & { id: Types.ObjectId; fullName: string; accountHolderId?: Types.ObjectId }
+> & {
+  id: Types.ObjectId
+  fullName: string
+  accountHolderId?: Types.ObjectId
+  tenantIds: Types.ObjectId[]
+}
 
 type CreateUserBase = {
   firstName?: string
@@ -74,7 +82,7 @@ export type UserManagementRecord = UserRecord & {
     tenantId: Types.ObjectId
     availability: TenantUserAvailability
     deactivation: null | {
-      reason: UserTenantDeactivation['reason']
+      reason: TenantAccessDeactivation['reason']
       details?: string
       effectiveDate: string
       timezone: string
@@ -107,6 +115,12 @@ export type UserDetailsRecord = Pick<
 
 export type MyProfileRecord = Omit<UserDetailsRecord, 'tenantMembership'>
 
+export type AdminTenantAccessRecord = {
+  tenantId: Types.ObjectId
+  tenantName: string
+  grantedAt: string
+}
+
 type TenantUserScope = {
   accountHolderId: Types.ObjectId
   tenantId: Types.ObjectId
@@ -119,13 +133,17 @@ type UserManagementActor = {
   displayName: string
 }
 
+type TenantRecord = Tenant & { _id: Types.ObjectId }
+
 @Injectable()
 export class UsersService {
   constructor(
     @InjectModel(User.name) private readonly users: Model<User>,
     @InjectModel(Session.name) private readonly sessions: Model<Session>,
+    @InjectModel(Tenant.name) private readonly tenants: Model<Tenant>,
     @InjectConnection() private readonly connection: Connection,
     private readonly attendance: AttendanceService,
+    private readonly tenantAccess: TenantAccessService,
   ) {}
 
   findByUsername(username: string): Promise<UserDocument | null> {
@@ -144,16 +162,43 @@ export class UsersService {
   }
 
   async create(input: PersistUserInput): Promise<UserDocument> {
-    return this.users.create({
-      ...input,
-      username: input.username.trim().toLowerCase(),
-      status: UserStatus.ACTIVE,
-      tenantIds: input.tenantIds ?? [],
-      currentTenantId: input.role === UserRole.SUPERADMIN ? undefined : input.tenantIds[0],
+    const tenantIds = input.tenantIds ?? []
+    if (input.role === UserRole.SUPERADMIN && tenantIds.length > 0) {
+      throw new InvalidInputException('Superadmins cannot have tenant assignments.')
+    }
+    if (input.role === UserRole.MEMBER && tenantIds.length !== 1) {
+      throw new InvalidInputException('Members require exactly one tenant.')
+    }
+    if (input.role === UserRole.ADMIN && tenantIds.length < 1) {
+      throw new InvalidInputException('Administrators require at least one tenant.')
+    }
+
+    return this.withTransaction(async (session) => {
+      const [user] = await this.users.create(
+        [
+          {
+            ...input,
+            tenantIds: undefined,
+            username: input.username.trim().toLowerCase(),
+            status: UserStatus.ACTIVE,
+            currentTenantId: tenantIds[0],
+          },
+        ],
+        { session },
+      )
+      if (!user) throw new Error('User could not be created.')
+      for (const tenantId of tenantIds) {
+        await this.tenantAccess.grant(
+          { userId: user._id, tenantId, accountHolderId: input.accountHolderId! },
+          session,
+        )
+      }
+      return user
     })
   }
 
   async listUsers(
+    actor: UserManagementActor,
     scope: TenantUserScope,
     input: UsersInput,
   ): Promise<{
@@ -165,20 +210,10 @@ export class UsersService {
     const asOf = new Date()
     const filter: FilterQuery<User> = {
       accountHolderId: scope.accountHolderId,
-      tenantIds: scope.tenantId,
-      role: { $in: [UserRole.ADMIN, UserRole.MEMBER] },
-      ...tenantAvailabilityFilter(scope.tenantId, input.availability, asOf),
+      role: this.visibleRoles(actor),
+      ...(await this.tenantAccess.userFilter(scope.tenantId, input.availability, asOf)),
     }
-    const scheduledFilter: FilterQuery<User> = {
-      accountHolderId: scope.accountHolderId,
-      tenantIds: scope.tenantId,
-      role: { $in: [UserRole.ADMIN, UserRole.MEMBER] },
-      status: UserStatus.ACTIVE,
-      tenantDeactivations: {
-        $elemMatch: { tenantId: scope.tenantId, effectiveAt: { $gt: asOf } },
-      },
-    }
-    const [items, totalCount, scheduledUsers] = await Promise.all([
+    const [items, totalCount, nextTransitionAt] = await Promise.all([
       this.users
         .find(filter)
         .sort({ username: 1, _id: 1 })
@@ -187,18 +222,16 @@ export class UsersService {
         .lean<UserRecord[]>()
         .exec(),
       this.users.countDocuments(filter).exec(),
-      this.users
-        .find(scheduledFilter)
-        .select('tenantDeactivations')
-        .lean<UserRecord[]>()
-        .exec(),
+      this.tenantAccess.nextTransitionAt(scope.tenantId, asOf),
     ])
-    const nextTransitionAt = scheduledUsers
-      .map((user) => getTenantDeactivation(user, scope.tenantId)?.effectiveAt)
-      .filter((value): value is Date => Boolean(value))
-      .sort((left, right) => left.getTime() - right.getTime())[0]
+    const access = await this.tenantAccess.currentByUser(
+      scope.tenantId,
+      items.map((user) => user._id),
+    )
     return {
-      items: items.map((user) => this.toManagementRecord(user, scope.tenantId, asOf)),
+      items: items.map((user) =>
+        this.toManagementRecord(user, scope.tenantId, asOf, access.get(user._id.toHexString())),
+      ),
       totalCount,
       asOf: asOf.toISOString(),
       nextTransitionAt: nextTransitionAt?.toISOString() ?? null,
@@ -206,22 +239,24 @@ export class UsersService {
   }
 
   async getUserDetails(
+    actor: UserManagementActor,
     scope: TenantUserScope,
     input: UserDetailsInput,
   ): Promise<UserDetailsRecord> {
+    const access = await this.tenantAccess.findCurrent(input.userId, scope.tenantId)
+    if (!access) throw new NotFoundException('User not found.')
     const user = await this.users
       .findOne({
         _id: input.userId,
         accountHolderId: scope.accountHolderId,
-        tenantIds: scope.tenantId,
-        role: { $in: [UserRole.ADMIN, UserRole.MEMBER] },
+        role: this.visibleRoles(actor),
       })
       .select('+sss +pagibig +philhealth +tin +birthday +address')
       .lean<UserRecord>()
       .exec()
     if (!user) throw new NotFoundException('User not found.')
 
-    const record = this.toManagementRecord(user, scope.tenantId, new Date())
+    const record = this.toManagementRecord(user, scope.tenantId, new Date(), access)
     return {
       id: record._id,
       firstName: record.firstName,
@@ -272,14 +307,32 @@ export class UsersService {
   ): Promise<UserDocument> {
     this.assertCanAssignRole(actor.role, input.role)
 
+    let tenantIds: Types.ObjectId[] = [scope.tenantId]
+    if (input.tenantIds !== undefined) {
+      this.assertSuperadmin(actor)
+      if (input.role !== UserRole.ADMIN) {
+        throw new InvalidInputException('Only administrators can be assigned to multiple tenants.')
+      }
+      tenantIds = await this.validateAdminTenants(actor, input.tenantIds)
+    }
+
     try {
-      return await this.create({
-        username: input.username,
-        passwordHash: await hash(input.password),
-        role: input.role,
-        accountHolderId: scope.accountHolderId,
-        tenantIds: [scope.tenantId],
-      })
+      const passwordHash = await hash(input.password)
+      return await (input.role === UserRole.ADMIN
+        ? this.create({
+            username: input.username,
+            passwordHash,
+            role: UserRole.ADMIN,
+            accountHolderId: scope.accountHolderId,
+            tenantIds,
+          })
+        : this.create({
+            username: input.username,
+            passwordHash,
+            role: UserRole.MEMBER,
+            accountHolderId: scope.accountHolderId,
+            tenantIds: [scope.tenantId],
+          }))
     } catch (error) {
       if (isDuplicateKeyError(error)) {
         throw new ConflictException('This username is already in use.')
@@ -322,14 +375,26 @@ export class UsersService {
     scope: TenantUserScope,
     input: UpdateUserInput,
   ): Promise<UserDocument> {
-    const user = await this.findUserInScope(scope, input.userId)
+    const { user } = await this.findUserInScope(scope, input.userId)
     this.assertCanManageUser(actor, user)
     this.assertCanAssignRole(actor.role, input.role)
 
-    if (input.role === UserRole.MEMBER && user.tenantIds.length !== 1) {
-      throw new InvalidInputException(
-        'Administrators assigned to multiple tenants cannot be changed to members here.',
-      )
+    let tenantIds: Types.ObjectId[] | undefined
+    if (input.tenantIds !== undefined) {
+      this.assertSuperadmin(actor)
+      if (input.role !== UserRole.ADMIN) {
+        throw new InvalidInputException('Only administrators can be assigned to multiple tenants.')
+      }
+      tenantIds = await this.validateAdminTenants(actor, input.tenantIds)
+    }
+
+    if (input.role === UserRole.MEMBER && user.role !== UserRole.MEMBER) {
+      const assignments = await this.tenantAccess.listCurrentForUser(user._id)
+      if (assignments.length !== 1) {
+        throw new InvalidInputException(
+          'Administrators assigned to multiple tenants cannot be changed to members here.',
+        )
+      }
     }
 
     const roleChanged = user.role !== input.role
@@ -356,18 +421,23 @@ export class UsersService {
 
     let updated: UserDocument | null
     try {
-      updated = await this.users
-        .findOneAndUpdate(
-          {
-            _id: user._id,
-            accountHolderId: scope.accountHolderId,
-            tenantIds: scope.tenantId,
-            ...activeTenantMembershipFilter(scope.tenantId),
-          },
-          update,
-          { new: true, runValidators: true },
-        )
-        .exec()
+      // Profile and tenant assignments save together: a failure in either rolls back both.
+      updated = await this.withTransaction(async (session) => {
+        const result = await this.users
+          .findOneAndUpdate(
+            {
+              _id: user._id,
+              accountHolderId: scope.accountHolderId,
+              role: user.role,
+              status: UserStatus.ACTIVE,
+            },
+            update,
+            { new: true, runValidators: true, session },
+          )
+          .exec()
+        if (result && tenantIds) await this.applyAdminTenants(actor, result._id, tenantIds, session)
+        return result
+      })
     } catch (error) {
       if (isDuplicateKeyError(error)) {
         throw new ConflictException('This username is already in use.')
@@ -403,68 +473,40 @@ export class UsersService {
     assertLocalDate(input.effectiveDate)
     const recordedAt = new Date()
     const effectiveAt = startOfLocalDate(input.effectiveDate, scope.timezone)
-    const user = await this.findUserInScope(scope, input.userId, false)
+    const { user, access } = await this.findUserInScope(scope, input.userId, false)
     this.assertCanManageUser(actor, user)
     if (user.status !== UserStatus.ACTIVE) {
       throw new ConflictException('This user is already inactive.')
     }
-    if (getTenantDeactivation(user, scope.tenantId)) {
+    if (access.deactivation) {
       throw new ConflictException('This user already has a deactivation for this tenant.')
     }
 
-    const databaseSession = await this.connection.startSession()
-    const result: { updated?: UserRecord } = {}
-    try {
-      await databaseSession.withTransaction(async () => {
-        const updatedDocument = await this.users
-          .findOneAndUpdate(
-            {
-              _id: user._id,
-              accountHolderId: scope.accountHolderId,
-              tenantIds: scope.tenantId,
-              role: user.role,
-              status: UserStatus.ACTIVE,
-              tenantDeactivations: { $not: { $elemMatch: { tenantId: scope.tenantId } } },
-            },
-            {
-              $push: {
-                tenantDeactivations: {
-                  tenantId: scope.tenantId,
-                  reason: input.reason,
-                  ...(input.details ? { details: input.details } : {}),
-                  effectiveDate: input.effectiveDate,
-                  timezone: scope.timezone,
-                  effectiveAt,
-                  recordedAt,
-                  recordedById: actor.userId,
-                  recordedByName: actor.displayName,
-                },
-              },
-              $inc: { revision: 1 },
-            },
-            { new: true, runValidators: true, session: databaseSession },
-          )
-          .exec()
-        if (!updatedDocument) {
-          throw new ConflictException('This user was changed. Reload and try again.')
-        }
-        result.updated = updatedDocument.toObject<UserRecord>()
+    const updated = await this.withTransaction(async (session) => {
+      const record = await this.tenantAccess.deactivate(
+        user._id,
+        scope.tenantId,
+        {
+          reason: input.reason,
+          ...(input.details ? { details: input.details } : {}),
+          effectiveDate: input.effectiveDate,
+          timezone: scope.timezone,
+          effectiveAt,
+          recordedAt,
+          recordedById: actor.userId,
+          recordedByName: actor.displayName,
+        },
+        session,
+      )
+      if (!record) throw new ConflictException('This user was changed. Reload and try again.')
 
-        if (effectiveAt.getTime() <= recordedAt.getTime()) {
-          await this.attendance.closeForDeactivation(
-            scope.tenantId,
-            user._id,
-            recordedAt,
-            databaseSession,
-          )
-        }
-      })
-    } finally {
-      await databaseSession.endSession()
-    }
+      if (effectiveAt.getTime() <= recordedAt.getTime()) {
+        await this.attendance.closeForDeactivation(scope.tenantId, user._id, recordedAt, session)
+      }
+      return record
+    })
 
-    if (!result.updated) throw new ConflictException('This user was changed. Reload and try again.')
-    return this.toManagementRecord(result.updated, scope.tenantId, recordedAt)
+    return this.toManagementRecord(user.toObject<UserRecord>(), scope.tenantId, recordedAt, updated)
   }
 
   async resetUserPassword(
@@ -476,52 +518,31 @@ export class UsersService {
       throw new InvalidInputException('Change your own password from Account settings.')
     }
 
-    const user = await this.findUserInScope(scope, input.userId)
+    const { user } = await this.findUserInScope(scope, input.userId)
     this.assertCanManageUser(actor, user)
     const passwordHash = await hash(input.newPassword)
-    const databaseSession = await this.connection.startSession()
-    let updated: UserDocument | null = null
 
-    try {
-      await databaseSession.withTransaction(async () => {
-        const currentUser = await this.users
-          .findOne({
-            _id: input.userId,
+    return this.withTransaction(async (session) => {
+      const { user: currentUser } = await this.findUserInScope(scope, input.userId, true, session)
+      this.assertCanManageUser(actor, currentUser)
+
+      const updated = await this.users
+        .findOneAndUpdate(
+          {
+            _id: currentUser._id,
             accountHolderId: scope.accountHolderId,
-            tenantIds: scope.tenantId,
-            role: { $in: [UserRole.ADMIN, UserRole.MEMBER] },
-            ...activeTenantMembershipFilter(scope.tenantId),
-          })
-          .session(databaseSession)
-          .exec()
-        if (!currentUser) throw new NotFoundException('User not found.')
-        this.assertCanManageUser(actor, currentUser)
+            role: currentUser.role,
+            status: UserStatus.ACTIVE,
+          },
+          { $set: { passwordHash }, $inc: { credentialVersion: 1 } },
+          { new: true, runValidators: true, session },
+        )
+        .exec()
+      if (!updated) throw new NotFoundException('User not found.')
 
-        updated = await this.users
-          .findOneAndUpdate(
-            {
-              _id: currentUser._id,
-              accountHolderId: scope.accountHolderId,
-              tenantIds: scope.tenantId,
-              role: currentUser.role,
-              ...activeTenantMembershipFilter(scope.tenantId),
-            },
-            { $set: { passwordHash }, $inc: { credentialVersion: 1 } },
-            { new: true, runValidators: true, session: databaseSession },
-          )
-          .exec()
-        if (!updated) throw new NotFoundException('User not found.')
-
-        await this.sessions
-          .deleteMany({ userId: currentUser._id }, { session: databaseSession })
-          .exec()
-      })
-    } finally {
-      await databaseSession.endSession()
-    }
-
-    if (!updated) throw new NotFoundException('User not found.')
-    return updated
+      await this.sessions.deleteMany({ userId: currentUser._id }, { session }).exec()
+      return updated
+    })
   }
 
   async updatePassword(userId: Types.ObjectId, passwordHash: string): Promise<void> {
@@ -534,18 +555,172 @@ export class UsersService {
     )
   }
 
-  toAuthenticatedUser(user: UserDocument): AuthenticatedUser {
-    const now = new Date()
-    const availableTenantIds = user.tenantIds.filter((tenantId) =>
-      isTenantMembershipActive(user, tenantId, now),
+  async listAdminTenantAccess(
+    actor: UserManagementActor,
+    input: AdminTenantAccessInput,
+  ): Promise<AdminTenantAccessRecord[]> {
+    this.assertSuperadmin(actor)
+    const admin = await this.findOwnedAdmin(actor, input.userId)
+    return this.toAdminTenantAccess(admin._id)
+  }
+
+  async assignAdminToTenant(
+    actor: UserManagementActor,
+    input: AdminTenantAccessInput & { tenantId: Types.ObjectId },
+  ): Promise<AdminTenantAccessRecord[]> {
+    this.assertSuperadmin(actor)
+    const admin = await this.findOwnedAdmin(actor, input.userId)
+    await this.findOwnedTenant(actor, input.tenantId)
+
+    await this.withTransaction((session) =>
+      this.grantAdminTenant(actor, admin._id, input.tenantId, session),
     )
+    return this.toAdminTenantAccess(admin._id)
+  }
+
+  async revokeAdminFromTenant(
+    actor: UserManagementActor,
+    input: AdminTenantAccessInput & { tenantId: Types.ObjectId },
+  ): Promise<AdminTenantAccessRecord[]> {
+    this.assertSuperadmin(actor)
+    const admin = await this.findOwnedAdmin(actor, input.userId)
+    const tenant = await this.findOwnedTenant(actor, input.tenantId)
+
+    await this.withTransaction(async (session) => {
+      const activeTenantIds = await this.tenantAccess.activeTenantIdsForUser(
+        admin._id,
+        new Date(),
+        session,
+      )
+      if (!activeTenantIds.some((tenantId) => tenantId.equals(input.tenantId))) {
+        throw new NotFoundException('This administrator is not assigned to this tenant.')
+      }
+      if (activeTenantIds.length <= 1) {
+        throw new InvalidInputException(
+          'An administrator must keep at least one tenant. Deactivate the user instead.',
+        )
+      }
+      await this.revokeAdminTenant(actor, admin._id, tenant, session)
+    })
+    return this.toAdminTenantAccess(admin._id)
+  }
+
+  async setAdminTenants(
+    actor: UserManagementActor,
+    input: AdminTenantAccessInput & { tenantIds: Types.ObjectId[] },
+  ): Promise<AdminTenantAccessRecord[]> {
+    this.assertSuperadmin(actor)
+    const tenantIds = await this.validateAdminTenants(actor, input.tenantIds)
+    const admin = await this.findOwnedAdmin(actor, input.userId)
+    await this.withTransaction((session) =>
+      this.applyAdminTenants(actor, admin._id, tenantIds, session),
+    )
+    return this.toAdminTenantAccess(admin._id)
+  }
+
+  private async validateAdminTenants(
+    actor: UserManagementActor,
+    requested: Types.ObjectId[],
+  ): Promise<Types.ObjectId[]> {
+    const tenantIds = dedupeIds(requested)
+    if (tenantIds.length === 0) {
+      throw new InvalidInputException('An administrator must keep at least one tenant.')
+    }
+    const count = await this.tenants
+      .countDocuments({ _id: { $in: tenantIds }, accountHolderId: actor.userId })
+      .exec()
+    if (count !== tenantIds.length) throw new NotFoundException('Tenant not found.')
+    return tenantIds
+  }
+
+  private async applyAdminTenants(
+    actor: UserManagementActor,
+    adminId: Types.ObjectId,
+    tenantIds: Types.ObjectId[],
+    session: ClientSession,
+  ): Promise<void> {
+    const activeTenantIds = await this.tenantAccess.activeTenantIdsForUser(adminId, new Date(), session)
+    const requested = new Set(tenantIds.map((id) => id.toHexString()))
+    const active = new Set(activeTenantIds.map((id) => id.toHexString()))
+
+    for (const tenantId of tenantIds) {
+      if (!active.has(tenantId.toHexString())) {
+        await this.grantAdminTenant(actor, adminId, tenantId, session)
+      }
+    }
+
+    const removed = activeTenantIds.filter((id) => !requested.has(id.toHexString()))
+    if (removed.length === 0) return
+    const removedTenants = await this.tenants
+      .find({ _id: { $in: removed } })
+      .lean<TenantRecord[]>()
+      .session(session)
+      .exec()
+    for (const tenant of removedTenants) {
+      await this.revokeAdminTenant(actor, adminId, tenant, session)
+    }
+  }
+
+  private async grantAdminTenant(
+    actor: UserManagementActor,
+    adminId: Types.ObjectId,
+    tenantId: Types.ObjectId,
+    session: ClientSession,
+  ): Promise<void> {
+    const current = await this.tenantAccess.findCurrent(adminId, tenantId, session)
+    if (isTenantAccessActive(current)) return
+    await this.tenantAccess.grant(
+      { userId: adminId, tenantId, accountHolderId: actor.userId, grantedById: actor.userId },
+      session,
+    )
+    await this.users.updateOne(
+      { _id: adminId, currentTenantId: { $exists: false } },
+      { $set: { currentTenantId: tenantId } },
+      { session },
+    )
+    await this.users.updateOne(
+      { _id: adminId },
+      { $inc: { tenantSelectionVersion: 1 } },
+      { session },
+    )
+  }
+
+  private async revokeAdminTenant(
+    actor: UserManagementActor,
+    adminId: Types.ObjectId,
+    tenant: TenantRecord,
+    session: ClientSession,
+  ): Promise<void> {
+    const now = new Date()
+    const record = await this.tenantAccess.deactivateNow(
+      adminId,
+      tenant._id,
+      {
+        reason: UserDeactivationReason.OTHER,
+        details: 'Tenant access revoked.',
+        effectiveDate: localDateFor(tenant.timezone, now),
+        timezone: tenant.timezone,
+        effectiveAt: now,
+        recordedAt: now,
+        recordedById: actor.userId,
+        recordedByName: actor.displayName,
+      },
+      session,
+    )
+    if (!record) throw new ConflictException('This user was changed. Reload and try again.')
+
+    await this.attendance.closeForDeactivation(tenant._id, adminId, now, session)
+    await this.moveCurrentTenantAway(adminId, tenant._id, session)
+  }
+
+  toAuthenticatedUser(user: UserDocument, activeTenantIds: Types.ObjectId[]): AuthenticatedUser {
     const currentTenantId = user.role === UserRole.SUPERADMIN
       ? user.currentTenantId
-      : user.currentTenantId && availableTenantIds.some((tenantId) =>
+      : user.currentTenantId && activeTenantIds.some((tenantId) =>
         tenantId.equals(user.currentTenantId)
       )
         ? user.currentTenantId
-        : availableTenantIds[0]
+        : activeTenantIds[0]
     return {
       id: user._id,
       firstName: user.firstName,
@@ -555,19 +730,10 @@ export class UsersService {
       status: user.status,
       role: user.role,
       accountHolderId: user.accountHolderId,
-      tenantIds: user.tenantIds,
+      tenantIds: user.role === UserRole.SUPERADMIN ? [] : activeTenantIds,
       currentTenantId,
       tenantSelectionVersion: user.tenantSelectionVersion,
     }
-  }
-
-  getTenantDeactivationCutoffs(
-    user: Pick<User, 'tenantDeactivations'>,
-  ): Array<{ tenantId: Types.ObjectId; effectiveAt: Date }> {
-    return (user.tenantDeactivations ?? []).map((event) => ({
-      tenantId: event.tenantId,
-      effectiveAt: event.effectiveAt,
-    }))
   }
 
   getFullName(user: Pick<User, 'firstName' | 'lastName' | 'username'>): string {
@@ -578,18 +744,97 @@ export class UsersService {
     scope: TenantUserScope,
     userId: Types.ObjectId,
     requireActive = true,
-  ): Promise<UserDocument> {
+    session?: ClientSession,
+  ): Promise<{ user: UserDocument; access: TenantAccessRecord }> {
+    const access = await this.tenantAccess.findCurrent(userId, scope.tenantId, session)
+    if (!access || (requireActive && !isTenantAccessActive(access))) {
+      throw new NotFoundException('User not found.')
+    }
     const user = await this.users
       .findOne({
         _id: userId,
         accountHolderId: scope.accountHolderId,
-        tenantIds: scope.tenantId,
         role: { $in: [UserRole.ADMIN, UserRole.MEMBER] },
-        ...(requireActive ? activeTenantMembershipFilter(scope.tenantId) : {}),
+        ...(requireActive ? { status: UserStatus.ACTIVE } : {}),
       })
+      .session(session ?? null)
       .exec()
     if (!user) throw new NotFoundException('User not found.')
-    return user
+    return { user, access }
+  }
+
+  private async findOwnedAdmin(actor: UserManagementActor, userId: Types.ObjectId) {
+    const admin = await this.users
+      .findOne({
+        _id: userId,
+        accountHolderId: actor.userId,
+        role: UserRole.ADMIN,
+        status: UserStatus.ACTIVE,
+      })
+      .exec()
+    if (!admin) throw new NotFoundException('Administrator not found.')
+    return admin
+  }
+
+  private async findOwnedTenant(
+    actor: UserManagementActor,
+    tenantId: Types.ObjectId,
+  ): Promise<TenantRecord> {
+    const tenant = await this.tenants
+      .findOne({ _id: tenantId, accountHolderId: actor.userId, status: TenantStatus.ACTIVE })
+      .lean<TenantRecord>()
+      .exec()
+    if (!tenant) throw new NotFoundException('Tenant not found.')
+    return tenant
+  }
+
+  private async toAdminTenantAccess(userId: Types.ObjectId): Promise<AdminTenantAccessRecord[]> {
+    const records = (await this.tenantAccess.listCurrentForUser(userId)).filter((record) =>
+      isTenantAccessActive(record),
+    )
+    const tenants = await this.tenants
+      .find({ _id: { $in: records.map((record) => record.tenantId) } })
+      .select('name')
+      .lean<TenantRecord[]>()
+      .exec()
+    const names = new Map(tenants.map((tenant) => [tenant._id.toHexString(), tenant.name]))
+    return records
+      .filter((record) => names.has(record.tenantId.toHexString()))
+      .map((record) => ({
+        tenantId: record.tenantId,
+        tenantName: names.get(record.tenantId.toHexString())!,
+        grantedAt: record.grantedAt.toISOString(),
+      }))
+  }
+
+  private async moveCurrentTenantAway(
+    userId: Types.ObjectId,
+    tenantId: Types.ObjectId,
+    session: ClientSession,
+  ): Promise<void> {
+    const user = await this.users.findById(userId).select('currentTenantId').session(session).exec()
+    if (!user?.currentTenantId?.equals(tenantId)) return
+    const remaining = await this.tenantAccess.activeTenantIdsForUser(userId, new Date(), session)
+    const next = remaining.find((id) => !id.equals(tenantId))
+    await this.users.updateOne(
+      { _id: userId },
+      next
+        ? { $set: { currentTenantId: next }, $inc: { tenantSelectionVersion: 1 } }
+        : { $unset: { currentTenantId: 1 }, $inc: { tenantSelectionVersion: 1 } },
+      { session },
+    )
+  }
+
+  private visibleRoles(actor: UserManagementActor): FilterQuery<User>['role'] {
+    return actor.role === UserRole.SUPERADMIN
+      ? { $in: [UserRole.ADMIN, UserRole.MEMBER] }
+      : UserRole.MEMBER
+  }
+
+  private assertSuperadmin(actor: UserManagementActor): void {
+    if (actor.role !== UserRole.SUPERADMIN) {
+      throw new ForbiddenException('Only super administrators can manage administrator tenants.')
+    }
   }
 
   private assertCanManageUser(actor: UserManagementActor, user: UserDocument): void {
@@ -608,15 +853,17 @@ export class UsersService {
     user: UserRecord,
     tenantId: Types.ObjectId,
     asOf: Date,
+    access: TenantAccessRecord | undefined,
   ): UserManagementRecord {
-    const event = getTenantDeactivation(user, tenantId)
+    const event = access?.deactivation
     return {
       ...user,
       tenantMembership: {
         tenantId,
-        availability: isTenantMembershipActive(user, tenantId, asOf)
-          ? TenantUserAvailability.ACTIVE
-          : TenantUserAvailability.INACTIVE,
+        availability:
+          user.status === UserStatus.ACTIVE && isTenantAccessActive(access, asOf)
+            ? TenantUserAvailability.ACTIVE
+            : TenantUserAvailability.INACTIVE,
         deactivation: event
           ? {
               reason: event.reason,
@@ -632,6 +879,29 @@ export class UsersService {
       },
     }
   }
+
+  private async withTransaction<T>(work: (session: ClientSession) => Promise<T>): Promise<T> {
+    const session = await this.connection.startSession()
+    try {
+      let result: T | undefined
+      await session.withTransaction(async () => {
+        result = await work(session)
+      })
+      return result as T
+    } finally {
+      await session.endSession()
+    }
+  }
+}
+
+function dedupeIds(ids: Types.ObjectId[]): Types.ObjectId[] {
+  const seen = new Set<string>()
+  return ids.filter((id) => {
+    const key = id.toHexString()
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
 }
 
 function isDuplicateKeyError(error: unknown): error is { code: 11000 } {

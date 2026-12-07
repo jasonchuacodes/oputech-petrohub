@@ -17,6 +17,7 @@ import { Tenant, TenantStatus } from './schemas/tenant.schema'
 import { Shift } from './schemas/shift.schema'
 import { RecurringIncomeField } from './schemas/recurring-income-field.schema'
 import { AttendanceService } from '../attendance/attendance.service'
+import { TenantAccessService } from '../tenant-access/tenant-access.service'
 import {
   CreateShiftInput,
   CreateTenantInput,
@@ -70,23 +71,15 @@ export class TenantService {
     private readonly fuelSetupService: FuelSetupService,
     private readonly inventoryService: InventoryService,
     private readonly attendanceService: AttendanceService,
+    private readonly tenantAccess: TenantAccessService,
   ) {}
 
   async listForUser(user: TenantActor): Promise<TenantRecord[]> {
-    const now = new Date()
-    const unavailableTenantIds = new Set(
-      user.tenantDeactivationCutoffs
-        .filter((event) => event.effectiveAt.getTime() <= now.getTime())
-        .map((event) => event.tenantId.toHexString()),
-    )
-    const availableTenantIds = user.user.tenantIds.filter(
-      (tenantId) => !unavailableTenantIds.has(tenantId.toHexString()),
-    )
     const filter =
       user.user.role === UserRole.SUPERADMIN
         ? { accountHolderId: user.userId, status: TenantStatus.ACTIVE }
         : {
-            _id: { $in: availableTenantIds },
+            _id: { $in: user.user.tenantIds },
             accountHolderId: user.user.accountHolderId,
             status: TenantStatus.ACTIVE,
           }
@@ -338,10 +331,7 @@ export class TenantService {
       const assigned = user.user.tenantIds.some((assignedTenantId) =>
         assignedTenantId.equals(tenantId),
       )
-      const unavailable = user.tenantDeactivationCutoffs.some(
-        (event) => event.tenantId.equals(tenantId) && event.effectiveAt.getTime() <= Date.now(),
-      )
-      if (!assigned || unavailable || !user.user.accountHolderId) {
+      if (!assigned || !user.user.accountHolderId) {
         throw new ForbiddenException('You do not have access to this tenant.', {
           details: { reason: 'TENANT_ACCESS_UNAVAILABLE', tenantId: tenantId.toHexString() },
         })
@@ -378,15 +368,19 @@ export class TenantService {
         }
 
         const nextResult = emptyDeletionResult()
+        const assignedUserIds = await this.tenantAccess.assignedUserIds(tenantId, databaseSession)
         const assignedUsers = await this.userModel
-          .find({ tenantIds: tenantId })
-          .select('_id role tenantIds currentTenantId')
+          .find({ _id: { $in: assignedUserIds } })
+          .select('_id role currentTenantId')
           .session(databaseSession)
           .exec()
+        await this.tenantAccess.deleteForTenant(tenantId, databaseSession)
         const deletedUserIds: Types.ObjectId[] = []
 
         for (const user of assignedUsers) {
-          const remainingTenantIds = user.tenantIds.filter((id) => !id.equals(tenantId))
+          const remainingTenantIds = (
+            await this.tenantAccess.listCurrentForUser(user._id, databaseSession)
+          ).map((record) => record.tenantId)
           if (user.role === UserRole.MEMBER || remainingTenantIds.length === 0) {
             deletedUserIds.push(user._id)
             continue
@@ -396,12 +390,10 @@ export class TenantService {
             { _id: user._id },
             {
               $set: {
-                tenantIds: remainingTenantIds,
                 currentTenantId: user.currentTenantId?.equals(tenantId)
                   ? remainingTenantIds[0]
                   : user.currentTenantId,
               },
-              $pull: { tenantDeactivations: { tenantId } },
               $inc: { tenantSelectionVersion: 1 },
             },
             { runValidators: true, session: databaseSession },
@@ -410,6 +402,7 @@ export class TenantService {
         }
 
         if (deletedUserIds.length > 0) {
+          await this.tenantAccess.deleteForUsers(deletedUserIds, databaseSession)
           const deletedSessions = await this.sessionModel.deleteMany(
             { userId: { $in: deletedUserIds } },
             { session: databaseSession },

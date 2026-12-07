@@ -10,9 +10,6 @@ import { formatBusinessDate, formatShiftTime } from '../create-report-sheet';
 import { SummaryCard } from './report-details';
 import { useReportEditor } from './report-editor-context';
 
-/**
- * Sticky action bar spanning the full page width; its content lines up with the report column.
- */
 function FooterBar({ children }: { children: ReactNode }) {
   return (
     <footer className="sticky bottom-0 z-20 w-full shrink-0 bg-background shadow-[0_-6px_16px_rgba(16,16,16,0.08)]">

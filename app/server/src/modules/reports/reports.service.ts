@@ -548,10 +548,6 @@ export class ReportsService {
     return result
   }
 
-  /**
-   * Administrator correction of a submitted report. Financial entries, lubricant sales and remarks
-   * are always editable; pump readings only while no newer report depends on them.
-   */
   async updateSubmitted(tenantId: Types.ObjectId, actor: ReportActor, input: UpdateSubmittedReportInput): Promise<ReportDetailRecord> {
     if (actor.role !== UserRole.ADMIN && actor.role !== UserRole.SUPERADMIN) {
       throw new ForbiddenException('Only administrators can edit submitted reports.')

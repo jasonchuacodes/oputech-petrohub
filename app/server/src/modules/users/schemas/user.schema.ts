@@ -1,9 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose'
 import { HydratedDocument, Types } from 'mongoose'
-import {
-  UserTenantDeactivation,
-  UserTenantDeactivationSchema,
-} from './user-tenant-deactivation.schema'
 
 export enum UserStatus {
   ACTIVE = 'active',
@@ -69,21 +65,6 @@ export class User {
   })
   accountHolderId?: Types.ObjectId
 
-  @Prop({
-    type: [Types.ObjectId],
-    default: [],
-    validate: {
-      validator: function (this: User, value: Types.ObjectId[]) {
-        if (this.role === UserRole.SUPERADMIN) return value.length === 0
-        if (this.role === UserRole.MEMBER) return value.length === 1
-        return value.length >= 1
-      },
-      message:
-        'superadmins cannot have tenant assignments, members require one tenant, and admins require at least one tenant',
-    },
-  })
-  tenantIds!: Types.ObjectId[]
-
   @Prop({ type: Types.ObjectId })
   currentTenantId?: Types.ObjectId
 
@@ -93,17 +74,6 @@ export class User {
   @Prop({ required: true, default: 1, type: Number })
   credentialVersion!: number
 
-  @Prop({
-    type: [UserTenantDeactivationSchema],
-    default: [],
-    validate: {
-      validator: (events: UserTenantDeactivation[]) =>
-        new Set(events.map((event) => event.tenantId.toHexString())).size === events.length,
-      message: 'A user can only be deactivated once per tenant.',
-    },
-  })
-  tenantDeactivations!: UserTenantDeactivation[]
-
   createdAt!: Date
   updatedAt!: Date
 }
@@ -112,4 +82,4 @@ export type UserDocument = HydratedDocument<User>
 export const UserSchema = SchemaFactory.createForClass(User)
 
 UserSchema.index({ username: 1 }, { unique: true })
-UserSchema.index({ accountHolderId: 1, tenantIds: 1, role: 1, status: 1 })
+UserSchema.index({ accountHolderId: 1, role: 1, status: 1 })

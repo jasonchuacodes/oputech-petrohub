@@ -27,6 +27,7 @@ describe('user management', () => {
   let tenantId: Types.ObjectId
   let ownerId: Types.ObjectId
   let anotherAdminId: Types.ObjectId
+  let memberId: Types.ObjectId
 
   beforeAll(async () => {
     replicaSet = await MongoMemoryReplSet.create({ replSet: { count: 1 } })
@@ -68,13 +69,14 @@ describe('user management', () => {
       tenantIds: [tenant._id],
     })
     anotherAdminId = anotherAdmin._id
-    await users.create({
+    const member = await users.create({
       username: 'users-member',
       passwordHash: await hash('MemberPassword123'),
       role: UserRole.MEMBER,
       accountHolderId: owner._id,
       tenantIds: [tenant._id],
     })
+    memberId = member._id
   }, 60_000)
 
   afterAll(async () => {
@@ -178,17 +180,30 @@ describe('user management', () => {
     `
 
     const details = await graphql(adminToken, query, {
-      input: { userId: anotherAdminId.toHexString() },
+      input: { userId: memberId.toHexString() },
     })
     expect(details.body.errors).toBeUndefined()
     expect(details.body.data.userDetails).toMatchObject({
-      id: anotherAdminId.toHexString(),
-      username: 'users-admin-two',
-      role: 'admin',
+      id: memberId.toHexString(),
+      role: 'member',
       sss: null,
       birthday: null,
       address: null,
     })
+
+    const hiddenAdmin = await graphql(adminToken, query, {
+      input: { userId: anotherAdminId.toHexString() },
+    })
+    expect(hiddenAdmin.body.errors[0].extensions.originalError).toMatchObject({
+      code: 'NOT_FOUND',
+    })
+
+    const ownerToken = await login('users-owner', 'OwnerPassword123')
+    const ownerView = await graphql(ownerToken, query, {
+      input: { userId: anotherAdminId.toHexString() },
+    })
+    expect(ownerView.body.errors).toBeUndefined()
+    expect(ownerView.body.data.userDetails).toMatchObject({ username: 'users-admin-two', role: 'admin' })
 
     const forbidden = await graphql(memberToken, query, {
       input: { userId: anotherAdminId.toHexString() },

@@ -15,6 +15,22 @@ export type Scalars = {
   ObjectId: { input: Types.ObjectId; output: Types.ObjectId; }
 };
 
+export type AdminTenantAccess = {
+  __typename?: 'AdminTenantAccess';
+  grantedAt: Scalars['String']['output'];
+  tenantId: Scalars['ObjectId']['output'];
+  tenantName: Scalars['String']['output'];
+};
+
+export type AdminTenantAccessInput = {
+  userId: Scalars['ObjectId']['input'];
+};
+
+export type AdminTenantAssignmentInput = {
+  tenantId: Scalars['ObjectId']['input'];
+  userId: Scalars['ObjectId']['input'];
+};
+
 export type AttendanceSessionStatus = {
   __typename?: 'AttendanceSessionStatus';
   id: Scalars['ObjectId']['output'];
@@ -110,6 +126,7 @@ export type CreateTenantInput = {
 export type CreateUserInput = {
   password: Scalars['String']['input'];
   role?: InputMaybe<UserRole>;
+  tenantIds?: InputMaybe<Array<Scalars['ObjectId']['input']>>;
   username: Scalars['String']['input'];
 };
 
@@ -410,6 +427,7 @@ export type ManualStockMovementType =
 export type Mutation = {
   __typename?: 'Mutation';
   activateFuelTank: FuelTank;
+  assignAdminToTenant: Array<AdminTenantAccess>;
   cancelFuelPriceChange: FuelProduct;
   changeFuelPrice: FuelProduct;
   checkInAttendance: AttendanceStatus;
@@ -437,7 +455,9 @@ export type Mutation = {
   reconcileInventoryProductCount: StockMovement;
   recordStockMovement: StockMovement;
   resetUserPassword: User;
+  revokeAdminFromTenant: Array<AdminTenantAccess>;
   saveReportDraft: Report;
+  setAdminTenants: Array<AdminTenantAccess>;
   setTimesheetDayOverride: TimesheetDay;
   submitReport: Report;
   updateFuelDelivery: FuelDelivery;
@@ -457,6 +477,11 @@ export type Mutation = {
 
 export type MutationActivateFuelTankArgs = {
   input: DeactivateFuelSetupInput;
+};
+
+
+export type MutationAssignAdminToTenantArgs = {
+  input: AdminTenantAssignmentInput;
 };
 
 
@@ -590,8 +615,18 @@ export type MutationResetUserPasswordArgs = {
 };
 
 
+export type MutationRevokeAdminFromTenantArgs = {
+  input: AdminTenantAssignmentInput;
+};
+
+
 export type MutationSaveReportDraftArgs = {
   input: SaveReportDraftInput;
+};
+
+
+export type MutationSetAdminTenantsArgs = {
+  input: SetAdminTenantsInput;
 };
 
 
@@ -686,6 +721,7 @@ export type PumpMeter = {
 export type Query = {
   __typename?: 'Query';
   activeTenant?: Maybe<TenantSummary>;
+  adminTenantAccess: Array<AdminTenantAccess>;
   financialSummary: FinancialSummary;
   fuelDeliveries: FuelDeliveryPage;
   fuelSetup: FuelSetup;
@@ -703,6 +739,11 @@ export type Query = {
   timesheets: TimesheetPage;
   userDetails: UserDetails;
   users: UserPage;
+};
+
+
+export type QueryAdminTenantAccessArgs = {
+  input: AdminTenantAccessInput;
 };
 
 
@@ -912,6 +953,11 @@ export type SaveReportDraftInput = {
   incomeEntries: Array<FinancialEntryInput>;
   lubricantSales?: InputMaybe<Array<LubricantSaleInput>>;
   reportId: Scalars['ObjectId']['input'];
+};
+
+export type SetAdminTenantsInput = {
+  tenantIds: Array<Scalars['ObjectId']['input']>;
+  userId: Scalars['ObjectId']['input'];
 };
 
 export type SetTimesheetDayOverrideInput = {
@@ -1129,6 +1175,7 @@ export type UpdateUserInput = {
   philhealth?: InputMaybe<Scalars['String']['input']>;
   role: UserRole;
   sss?: InputMaybe<Scalars['String']['input']>;
+  tenantIds?: InputMaybe<Array<Scalars['ObjectId']['input']>>;
   tin?: InputMaybe<Scalars['String']['input']>;
   userId: Scalars['ObjectId']['input'];
   username: Scalars['String']['input'];
@@ -1298,6 +1345,9 @@ export type DirectiveResolverFn<TResult = Record<PropertyKey, never>, TParent = 
 
 /** Mapping between all available schema types and the resolvers types */
 export type ResolversTypes = {
+  AdminTenantAccess: ResolverTypeWrapper<AdminTenantAccess>;
+  AdminTenantAccessInput: AdminTenantAccessInput;
+  AdminTenantAssignmentInput: AdminTenantAssignmentInput;
   AttendanceSessionStatus: ResolverTypeWrapper<AttendanceSessionStatus>;
   AttendanceStatus: ResolverTypeWrapper<AttendanceStatus>;
   Boolean: ResolverTypeWrapper<Scalars['Boolean']['output']>;
@@ -1381,6 +1431,7 @@ export type ResolversTypes = {
   ReportsInput: ReportsInput;
   ResetUserPasswordInput: ResetUserPasswordInput;
   SaveReportDraftInput: SaveReportDraftInput;
+  SetAdminTenantsInput: SetAdminTenantsInput;
   SetTimesheetDayOverrideInput: SetTimesheetDayOverrideInput;
   Shift: ResolverTypeWrapper<Shift>;
   StockMovement: ResolverTypeWrapper<StockMovement>;
@@ -1424,6 +1475,9 @@ export type ResolversTypes = {
 
 /** Mapping between all available schema types and the resolvers parents */
 export type ResolversParentTypes = {
+  AdminTenantAccess: AdminTenantAccess;
+  AdminTenantAccessInput: AdminTenantAccessInput;
+  AdminTenantAssignmentInput: AdminTenantAssignmentInput;
   AttendanceSessionStatus: AttendanceSessionStatus;
   AttendanceStatus: AttendanceStatus;
   Boolean: Scalars['Boolean']['output'];
@@ -1498,6 +1552,7 @@ export type ResolversParentTypes = {
   ReportsInput: ReportsInput;
   ResetUserPasswordInput: ResetUserPasswordInput;
   SaveReportDraftInput: SaveReportDraftInput;
+  SetAdminTenantsInput: SetAdminTenantsInput;
   SetTimesheetDayOverrideInput: SetTimesheetDayOverrideInput;
   Shift: Shift;
   StockMovement: StockMovement;
@@ -1532,6 +1587,12 @@ export type ResolversParentTypes = {
   UserTenantMembership: UserTenantMembership;
   UserTimesheet: UserTimesheet;
   UsersInput: UsersInput;
+};
+
+export type AdminTenantAccessResolvers<ContextType = GraphqlContext, ParentType extends ResolversParentTypes['AdminTenantAccess'] = ResolversParentTypes['AdminTenantAccess']> = {
+  grantedAt?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  tenantId?: Resolver<ResolversTypes['ObjectId'], ParentType, ContextType>;
+  tenantName?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
 };
 
 export type AttendanceSessionStatusResolvers<ContextType = GraphqlContext, ParentType extends ResolversParentTypes['AttendanceSessionStatus'] = ResolversParentTypes['AttendanceSessionStatus']> = {
@@ -1711,6 +1772,7 @@ export type LubricantSaleResolvers<ContextType = GraphqlContext, ParentType exte
 
 export type MutationResolvers<ContextType = GraphqlContext, ParentType extends ResolversParentTypes['Mutation'] = ResolversParentTypes['Mutation']> = {
   activateFuelTank?: Resolver<ResolversTypes['FuelTank'], ParentType, ContextType, RequireFields<MutationActivateFuelTankArgs, 'input'>>;
+  assignAdminToTenant?: Resolver<Array<ResolversTypes['AdminTenantAccess']>, ParentType, ContextType, RequireFields<MutationAssignAdminToTenantArgs, 'input'>>;
   cancelFuelPriceChange?: Resolver<ResolversTypes['FuelProduct'], ParentType, ContextType, RequireFields<MutationCancelFuelPriceChangeArgs, 'input'>>;
   changeFuelPrice?: Resolver<ResolversTypes['FuelProduct'], ParentType, ContextType, RequireFields<MutationChangeFuelPriceArgs, 'input'>>;
   checkInAttendance?: Resolver<ResolversTypes['AttendanceStatus'], ParentType, ContextType, RequireFields<MutationCheckInAttendanceArgs, 'input'>>;
@@ -1737,7 +1799,9 @@ export type MutationResolvers<ContextType = GraphqlContext, ParentType extends R
   reconcileInventoryProductCount?: Resolver<ResolversTypes['StockMovement'], ParentType, ContextType, RequireFields<MutationReconcileInventoryProductCountArgs, 'input'>>;
   recordStockMovement?: Resolver<ResolversTypes['StockMovement'], ParentType, ContextType, RequireFields<MutationRecordStockMovementArgs, 'input'>>;
   resetUserPassword?: Resolver<ResolversTypes['User'], ParentType, ContextType, RequireFields<MutationResetUserPasswordArgs, 'input'>>;
+  revokeAdminFromTenant?: Resolver<Array<ResolversTypes['AdminTenantAccess']>, ParentType, ContextType, RequireFields<MutationRevokeAdminFromTenantArgs, 'input'>>;
   saveReportDraft?: Resolver<ResolversTypes['Report'], ParentType, ContextType, RequireFields<MutationSaveReportDraftArgs, 'input'>>;
+  setAdminTenants?: Resolver<Array<ResolversTypes['AdminTenantAccess']>, ParentType, ContextType, RequireFields<MutationSetAdminTenantsArgs, 'input'>>;
   setTimesheetDayOverride?: Resolver<ResolversTypes['TimesheetDay'], ParentType, ContextType, RequireFields<MutationSetTimesheetDayOverrideArgs, 'input'>>;
   submitReport?: Resolver<ResolversTypes['Report'], ParentType, ContextType, RequireFields<MutationSubmitReportArgs, 'input'>>;
   updateFuelDelivery?: Resolver<ResolversTypes['FuelDelivery'], ParentType, ContextType, RequireFields<MutationUpdateFuelDeliveryArgs, 'input'>>;
@@ -1777,6 +1841,7 @@ export type PumpMeterResolvers<ContextType = GraphqlContext, ParentType extends 
 
 export type QueryResolvers<ContextType = GraphqlContext, ParentType extends ResolversParentTypes['Query'] = ResolversParentTypes['Query']> = {
   activeTenant?: Resolver<Maybe<ResolversTypes['TenantSummary']>, ParentType, ContextType>;
+  adminTenantAccess?: Resolver<Array<ResolversTypes['AdminTenantAccess']>, ParentType, ContextType, RequireFields<QueryAdminTenantAccessArgs, 'input'>>;
   financialSummary?: Resolver<ResolversTypes['FinancialSummary'], ParentType, ContextType, RequireFields<QueryFinancialSummaryArgs, 'input'>>;
   fuelDeliveries?: Resolver<ResolversTypes['FuelDeliveryPage'], ParentType, ContextType, RequireFields<QueryFuelDeliveriesArgs, 'input'>>;
   fuelSetup?: Resolver<ResolversTypes['FuelSetup'], ParentType, ContextType>;
@@ -2011,6 +2076,7 @@ export type UserTimesheetResolvers<ContextType = GraphqlContext, ParentType exte
 };
 
 export type Resolvers<ContextType = GraphqlContext> = {
+  AdminTenantAccess?: AdminTenantAccessResolvers<ContextType>;
   AttendanceSessionStatus?: AttendanceSessionStatusResolvers<ContextType>;
   AttendanceStatus?: AttendanceStatusResolvers<ContextType>;
   CreateReportPayload?: CreateReportPayloadResolvers<ContextType>;

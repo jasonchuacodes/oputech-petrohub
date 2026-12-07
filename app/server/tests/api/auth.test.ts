@@ -181,16 +181,37 @@ describe('authentication', () => {
   })
 
   it('enforces tenant assignment by role at the database boundary', async () => {
-    const users = app.get<Model<User>>(getModelToken(User.name))
+    const userModel = app.get<Model<User>>(getModelToken(User.name))
+    const users = app.get(UsersService)
     const tenants = app.get(TenantService)
 
     await expect(
-      users.create({
+      userModel.create({
         username: 'invalid-admin',
         passwordHash: await hash('InvalidPassword123'),
         role: UserRole.ADMIN,
       }),
-    ).rejects.toThrow(/accountHolderId|tenantIds/)
+    ).rejects.toThrow(/accountHolderId/)
+
+    await expect(
+      users.create({
+        username: 'invalid-admin-no-tenant',
+        passwordHash: await hash('InvalidPassword123'),
+        role: UserRole.ADMIN,
+        accountHolderId,
+        tenantIds: [],
+      }),
+    ).rejects.toThrow(/at least one tenant/)
+
+    await expect(
+      users.create({
+        username: 'invalid-member-two-tenants',
+        passwordHash: await hash('InvalidPassword123'),
+        role: UserRole.MEMBER,
+        accountHolderId,
+        tenantIds: [tenantId, secondTenantId],
+      } as never),
+    ).rejects.toThrow(/exactly one tenant/)
 
     await expect(
       users.create({
@@ -198,8 +219,9 @@ describe('authentication', () => {
         passwordHash: await hash('InvalidPassword123'),
         role: UserRole.SUPERADMIN,
         tenantIds: [tenantId],
-      }),
-    ).rejects.toThrow(/tenantIds/)
+      } as never),
+    ).rejects.toThrow(/Superadmins cannot have tenant assignments/)
+    expect(await userModel.exists({ username: 'invalid-admin-no-tenant' })).toBeNull()
 
     await expect(
       tenants.create(memberId, {
@@ -576,8 +598,14 @@ describe('authentication', () => {
     expect(await connection.collection('timesheetDays').findOne({ tenantId: tenant._id })).toBeNull()
 
     const preservedAdmin = await connection.collection('users').findOne({ _id: admin._id })
-    expect(preservedAdmin?.tenantIds).toEqual([secondTenantId])
     expect(preservedAdmin?.currentTenantId).toEqual(secondTenantId)
+    const adminAccess = await connection
+      .collection('tenantAccess')
+      .find({ userId: admin._id })
+      .toArray()
+    expect(adminAccess.map((record) => record.tenantId)).toEqual([secondTenantId])
+    expect(await connection.collection('tenantAccess').findOne({ tenantId: tenant._id })).toBeNull()
+    expect(await connection.collection('tenantAccess').findOne({ userId: member._id })).toBeNull()
   })
 
   it('revokes existing sessions when the password changes', async () => {

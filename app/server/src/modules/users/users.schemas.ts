@@ -2,7 +2,7 @@ import { Types } from 'mongoose'
 import { z } from 'zod'
 import { UserRole } from './schemas/user.schema'
 import { UserDeactivationReason } from './schemas/user-tenant-deactivation.schema'
-import { TenantUserAvailability } from './user-tenant-membership'
+import { TenantUserAvailability } from '../tenant-access/tenant-access.service'
 
 const usernameSchema = z.string().trim().min(3).max(80).toLowerCase()
 const optionalNameSchema = z
@@ -56,6 +56,8 @@ export const createUserInputSchema = z
     username: usernameSchema,
     password: passwordSchema,
     role: managedRoleSchema.default(UserRole.MEMBER),
+    // Superadmin only, for administrators: defaults to the active tenant when omitted.
+    tenantIds: z.array(z.instanceof(Types.ObjectId)).min(1).max(200).optional(),
   })
   .strict()
 
@@ -85,6 +87,8 @@ export const updateUserInputSchema = z
     tin: optionalIdentifierSchema,
     birthday: optionalBirthdaySchema,
     address: optionalAddressSchema,
+    // Superadmin only, for administrators: replaces tenant assignments in the same save.
+    tenantIds: z.array(z.instanceof(Types.ObjectId)).min(1).max(200).optional(),
   })
   .strict()
 
@@ -124,6 +128,29 @@ export const resetUserPasswordInputSchema = z
   })
   .strict()
 
+export const adminTenantAccessInputSchema = z
+  .object({
+    userId: z.instanceof(Types.ObjectId),
+  })
+  .strict()
+
+export const adminTenantAssignmentInputSchema = z
+  .object({
+    userId: z.instanceof(Types.ObjectId),
+    tenantId: z.instanceof(Types.ObjectId),
+  })
+  .strict()
+
+export const setAdminTenantsInputSchema = z
+  .object({
+    userId: z.instanceof(Types.ObjectId),
+    tenantIds: z.array(z.instanceof(Types.ObjectId)).min(1).max(200),
+  })
+  .strict()
+
+export type SetAdminTenantsInput = z.infer<typeof setAdminTenantsInputSchema>
+export type AdminTenantAccessInput = z.infer<typeof adminTenantAccessInputSchema>
+export type AdminTenantAssignmentInput = z.infer<typeof adminTenantAssignmentInputSchema>
 export type UsersInput = z.infer<typeof usersInputSchema>
 export type UserDetailsInput = z.infer<typeof userDetailsInputSchema>
 export type CreateUserInput = z.infer<typeof createUserInputSchema>

@@ -352,10 +352,6 @@ export class DisposalsService {
     return updated
   }
 
-  /**
-   * Corrects the closing readings of a submitted batch. Only allowed while no newer report
-   * depends on it, i.e. the batch has no successor and the meter heads still point at it.
-   */
   async updateSubmittedReadings(
     tenantId: Types.ObjectId,
     reportId: Types.ObjectId,

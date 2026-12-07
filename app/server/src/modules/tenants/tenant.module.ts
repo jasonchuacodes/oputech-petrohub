@@ -12,6 +12,7 @@ import { ReportsModule } from '../reports/reports.module'
 import { FuelSetupModule } from '../fuel-setup/fuel-setup.module'
 import { InventoryModule } from '../inventory/inventory.module'
 import { AttendanceModule } from '../attendance/attendance.module'
+import { TenantAccessModule } from '../tenant-access/tenant-access.module'
 
 @Module({
   imports: [
@@ -19,6 +20,7 @@ import { AttendanceModule } from '../attendance/attendance.module'
     FuelSetupModule,
     InventoryModule,
     AttendanceModule,
+    TenantAccessModule,
     MongooseModule.forFeature([
       { name: Tenant.name, schema: TenantSchema },
       { name: User.name, schema: UserSchema },

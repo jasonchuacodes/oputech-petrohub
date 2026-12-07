@@ -5,6 +5,7 @@ import { MongooseModule } from '@nestjs/mongoose'
 import { Environment } from '../../../config/environment'
 import { TenantModule } from '../../tenants/tenant.module'
 import { UsersModule } from '../../users/users.module'
+import { TenantAccessModule } from '../../tenant-access/tenant-access.module'
 import { OriginGuard } from '../guards/origin.guard'
 import { Session, SessionSchema } from '../schemas/session.schema'
 import {
@@ -21,6 +22,7 @@ import { SessionTokenService } from './session-token.service'
   imports: [
     UsersModule,
     TenantModule,
+    TenantAccessModule,
     JwtModule.registerAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService<Environment, true>) => ({

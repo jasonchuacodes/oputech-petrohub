@@ -3,15 +3,18 @@ import type { ReactNode } from 'react'
 import { Button } from '~/components/ui/button'
 import { Sheet } from '~/components/ui/sheet'
 import { Spinner } from '~/components/ui/spinner'
+import type { UserRole } from '~/generated/graphql'
 import { useUserDetailsQuery, type UserSummary } from '../users.queries'
+import { AdminTenantsReadOnly } from './admin-tenants-section'
 
 type ViewUserSheetProps = {
   tenantId: string
   user: UserSummary
+  actorRole: UserRole
   onClose: () => void
 }
 
-export function ViewUserSheet({ tenantId, user, onClose }: ViewUserSheetProps) {
+export function ViewUserSheet({ tenantId, user, actorRole, onClose }: ViewUserSheetProps) {
   const details = useUserDetailsQuery(tenantId, user.id)
 
   return (
@@ -48,6 +51,17 @@ export function ViewUserSheet({ tenantId, user, onClose }: ViewUserSheetProps) {
                 }
               />
             </DetailsSection>
+
+            {actorRole === 'superadmin' && details.data.role === 'admin' && (
+              <section>
+                <h3 className="mb-3 font-sans text-sm font-semibold uppercase tracking-[0.14em] text-text-heading">
+                  Tenant access
+                </h3>
+                <div className="rounded-md border border-border/70 bg-surface-subtle p-4">
+                  <AdminTenantsReadOnly userId={details.data.id} />
+                </div>
+              </section>
+            )}
 
             <DetailsSection title="Personal information">
               <Detail
