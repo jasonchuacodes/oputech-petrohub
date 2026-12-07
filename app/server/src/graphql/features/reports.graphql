@@ -1,5 +1,5 @@
 extend type Query {
-  reportCreationContext: ReportCreationContext!
+  reportCreationContext(input: ReportCreationContextInput): ReportCreationContext!
   report(input: ReportInput!): Report!
   reports(input: ReportsInput!): ReportPage!
   financialSummary(input: FinancialSummaryInput!): FinancialSummary!
@@ -11,6 +11,10 @@ extend type Mutation {
   updateReportRemarks(input: UpdateReportRemarksInput!): Report!
   submitReport(input: ReportTransitionInput!): Report!
   deleteReport(input: DeleteReportInput!): Report!
+}
+
+input ReportCreationContextInput {
+  businessDate: String
 }
 
 input CreateReportInput {

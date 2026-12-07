@@ -17,6 +17,12 @@ export const createReportInputSchema = z
   .strict()
 export type CreateReportInput = z.infer<typeof createReportInputSchema>
 
+export const reportCreationContextInputSchema = z
+  .object({ businessDate: businessDateSchema.nullish() })
+  .strict()
+  .nullish()
+export type ReportCreationContextInput = z.infer<typeof reportCreationContextInputSchema>
+
 export const reportInputSchema = z.object({ reportId: z.instanceof(Types.ObjectId) }).strict()
 export type ReportInput = z.infer<typeof reportInputSchema>
 

@@ -30,6 +30,8 @@ import { Report, ReportFinancialEntry, ReportStatus } from './schemas/report.sch
 
 export type ReportRecord = Report & { _id: Types.ObjectId }
 
+const LATER_REPORT_EXISTS = 'Later reports exist. Revoke them first to backfill this period.'
+
 type ReportTenant = {
   tenantId: Types.ObjectId
   timezone: string
@@ -99,27 +101,37 @@ export class ReportsService {
     private readonly events: EventEmitter2,
   ) {}
 
-  async creationContext(tenant: ReportTenant) {
-    const businessDate = businessDateFor(tenant.timezone)
-    const [reports, dynamicSlots] = await Promise.all([
+  async creationContext(tenant: ReportTenant, actor: ReportActor, requestedDate?: string | null) {
+    const businessDate = this.resolveCreationDate(tenant, actor, requestedDate)
+    const [reports, dynamicSlots, latest] = await Promise.all([
       this.reports
       .find({ tenantId: tenant.tenantId, businessDate, effective: { $ne: false } })
       .sort({ 'interval.startAt': 1, createdAt: 1 })
       .lean<ReportRecord[]>()
       .exec(),
       this.dynamicSlots(tenant, businessDate),
+      this.reports
+        .findOne({ tenantId: tenant.tenantId, effective: { $ne: false } })
+        .sort({ 'interval.startAt': -1 })
+        .select({ 'interval.startAt': 1 })
+        .lean<Pick<ReportRecord, 'interval'>>()
+        .exec(),
     ])
+    const latestStartAt = latest?.interval.startAt.getTime()
     const bySlot = new Map(reports.map((report) => [report.slotId, report]))
     const configuredIds = new Set(dynamicSlots.map((slot) => slot.id))
     let previousSubmitted = true
     const slots = dynamicSlots.map((slot) => {
       const report = bySlot.get(slot.id)
-      const canCreate = !report && previousSubmitted
+      const laterExists = latestStartAt !== undefined && latestStartAt > slot.interval.startAt.getTime()
+      const canCreate = !report && !laterExists && previousSubmitted
       const blockedReason = report
         ? undefined
-        : previousSubmitted
-          ? undefined
-          : 'Submit the previous report period first.'
+        : laterExists
+          ? LATER_REPORT_EXISTS
+          : previousSubmitted
+            ? undefined
+            : 'Submit the previous report period first.'
       if (!report || report.status !== ReportStatus.SUBMITTED || report.stale) previousSubmitted = false
       return {
         ...slot,
@@ -141,9 +153,8 @@ export class ReportsService {
   }
 
   async createOrOpen(tenant: ReportTenant, actor: ReportActor, input: CreateReportInput) {
-    const today = businessDateFor(tenant.timezone)
-    if (input.businessDate !== today) throw new InvalidInputException('Reports can only be created for today.')
-    const slotFilter = { tenantId: tenant.tenantId, businessDate: today, slotId: input.slotId }
+    const businessDate = this.resolveCreationDate(tenant, actor, input.businessDate)
+    const slotFilter = { tenantId: tenant.tenantId, businessDate, slotId: input.slotId }
     const activeFilter = { ...slotFilter, effective: { $ne: false } }
     const existing = await this.reports.findOne(activeFilter).lean<ReportRecord>().exec()
     if (existing) return { report: existing, created: false }
@@ -159,15 +170,21 @@ export class ReportsService {
           created = winner
           return
         }
-        const slots = await this.dynamicSlots(tenant, today, databaseSession)
+        const slots = await this.dynamicSlots(tenant, businessDate, databaseSession)
         const slotIndex = slots.findIndex((slot) => slot.id === input.slotId)
         const slot = slots[slotIndex]
         if (!slot) throw new InvalidInputException('Select an available report period.')
+        const laterExists = await this.reports.exists({
+          tenantId: tenant.tenantId,
+          effective: { $ne: false },
+          'interval.startAt': { $gt: slot.interval.startAt },
+        }).session(databaseSession)
+        if (laterExists) throw new InvalidInputException(LATER_REPORT_EXISTS)
         const previousSlotIds = slots.slice(0, slotIndex).map((item) => item.id)
         if (previousSlotIds.length > 0) {
           const previousCount = await this.reports.countDocuments({
             tenantId: tenant.tenantId,
-            businessDate: today,
+            businessDate,
             slotId: { $in: previousSlotIds },
             effective: { $ne: false },
             status: ReportStatus.SUBMITTED,
@@ -200,7 +217,7 @@ export class ReportsService {
         const batch = await this.disposals.initializeForReport({
           tenantId: tenant.tenantId,
           reportId: document._id,
-          businessDate: today,
+          businessDate,
           shiftId: slot.shift.id,
           intervalStartAt: slot.interval.startAt,
         }, databaseSession)
@@ -662,6 +679,17 @@ export class ReportsService {
     const disposals = await this.disposals.deleteForTenant(tenantId, session)
     const reports = await this.reports.deleteMany({ tenantId }, { session })
     return { reports: reports.deletedCount, disposalBatches: disposals.batches, meterHeads: disposals.heads }
+  }
+
+  private resolveCreationDate(tenant: Pick<ReportTenant, 'timezone'>, actor: ReportActor, requested?: string | null) {
+    const today = businessDateFor(tenant.timezone)
+    if (!requested) return today
+    if (requested > today) throw new InvalidInputException('Reports cannot be created for future dates.')
+    const administrator = actor.role === UserRole.ADMIN || actor.role === UserRole.SUPERADMIN
+    if (requested < today && !administrator) {
+      throw new ForbiddenException('Only administrators can create reports for past dates.')
+    }
+    return requested
   }
 
   private assertAuthorized(report: ReportRecord, actor: ReportActor, action: 'edit' | 'delete') {

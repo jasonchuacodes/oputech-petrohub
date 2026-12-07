@@ -506,6 +506,93 @@ describe('report disposal lifecycle', () => {
     expect(historical.disposals.readings[0].productColor).toBe('green')
   })
 
+  it('backfills past dates only when the report would be the latest in time', async () => {
+    const memberToken = await login('report-member', 'MemberPassword123')
+    const adminToken = await login('report-admin', 'AdminPassword123')
+    const today = (await graphql(adminToken, `query { reportCreationContext { businessDate } }`)).body.data.reportCreationContext.businessDate as string
+    const yesterday = offsetDate(today, -1)
+    const laterReportsExist = 'Later reports exist. Revoke them first to backfill this period.'
+
+    const memberPast = await creationContext(memberToken, yesterday)
+    expect(memberPast.body.errors?.[0]?.extensions?.originalError).toMatchObject({ code: 'FORBIDDEN' })
+    const future = await creationContext(adminToken, offsetDate(today, 1))
+    expect(future.body.errors?.[0]?.extensions?.originalError).toMatchObject({ code: 'INVALID_INPUT' })
+
+    const blockedContext = await creationContext(adminToken, yesterday)
+    expect(blockedContext.body.errors).toBeUndefined()
+    expect(blockedContext.body.data.reportCreationContext.businessDate).toBe(yesterday)
+    const blockedSlots = blockedContext.body.data.reportCreationContext.slots
+    expect(blockedSlots).toHaveLength(2)
+    expect(blockedSlots).toEqual(blockedSlots.map(() => expect.objectContaining({ canCreate: false, blockedReason: laterReportsExist })))
+    const blockedCreate = await createReportOn(adminToken, yesterday, blockedSlots[0].id)
+    expect(blockedCreate.body.errors?.[0]?.extensions?.originalError).toMatchObject({ code: 'INVALID_INPUT' })
+
+    const todays = await graphql(adminToken, `query ($input: ReportsInput!) { reports(input: $input) { items { id effective interval { startAt } } } }`, {
+      input: { startDate: today, endDate: today, offset: 0, limit: 20 },
+    })
+    expect(todays.body.errors).toBeUndefined()
+    const effectiveToday = (todays.body.data.reports.items as Array<{ id: string; effective: boolean; interval: { startAt: string } }>)
+      .filter((report) => report.effective)
+      .sort((left, right) => right.interval.startAt.localeCompare(left.interval.startAt))
+    expect(effectiveToday.length).toBeGreaterThan(0)
+    for (const report of effectiveToday) {
+      const revoked = await deleteReport(adminToken, await reportDetail(adminToken, report.id), 'Backfill earlier day')
+      expect(revoked.body.errors).toBeUndefined()
+    }
+
+    const openContext = await creationContext(adminToken, yesterday)
+    expect(openContext.body.errors).toBeUndefined()
+    const [morning, afternoon] = openContext.body.data.reportCreationContext.slots
+    expect(morning).toMatchObject({ canCreate: true, blockedReason: null })
+    expect(afternoon).toMatchObject({ canCreate: false, blockedReason: 'Submit the previous report period first.' })
+
+    const memberCreate = await createReportOn(memberToken, yesterday, morning.id)
+    expect(memberCreate.body.errors?.[0]?.extensions?.originalError).toMatchObject({ code: 'FORBIDDEN' })
+
+    const created = await createReportOn(adminToken, yesterday, morning.id)
+    expect(created.body.errors).toBeUndefined()
+    expect(created.body.data.createReport).toMatchObject({ created: true, report: { businessDate: yesterday } })
+    const backfilled = created.body.data.createReport.report
+    expect(backfilled.disposals.readings[0]).toMatchObject({ openingReading: '100', openingSource: 'baseline' })
+
+    const reopened = await createReportOn(adminToken, yesterday, morning.id)
+    expect(reopened.body.errors).toBeUndefined()
+    expect(reopened.body.data.createReport).toMatchObject({ created: false, report: { id: backfilled.id } })
+
+    const saved = await saveReport(adminToken, backfilled.id, backfilled.revision, backfilled.disposals.revision, '105.000')
+    await transition(adminToken, 'submitReport', saved.id, saved.revision, saved.disposals.revision)
+
+    const next = await createReportOn(adminToken, yesterday, afternoon.id)
+    expect(next.body.errors).toBeUndefined()
+    const nextReport = next.body.data.createReport.report
+    expect(nextReport.disposals.readings[0]).toMatchObject({ openingReading: '105', openingSource: 'previous_report' })
+
+    const revokedNext = await deleteReport(adminToken, nextReport, 'Recreate backfilled period')
+    expect(revokedNext.body.errors).toBeUndefined()
+    const recreated = await createReportOn(adminToken, yesterday, afternoon.id)
+    expect(recreated.body.errors).toBeUndefined()
+    expect(recreated.body.data.createReport.created).toBe(true)
+    expect(recreated.body.data.createReport.report.id).not.toBe(nextReport.id)
+    expect(recreated.body.data.createReport.report.disposals.readings[0]).toMatchObject({ openingReading: '105' })
+
+    const todayContext = await graphql(memberToken, `query { reportCreationContext { businessDate slots { canCreate blockedReason } } }`)
+    expect(todayContext.body.errors).toBeUndefined()
+    expect(todayContext.body.data.reportCreationContext.businessDate).toBe(today)
+    expect(todayContext.body.data.reportCreationContext.slots.every((slot: { blockedReason: string | null }) => slot.blockedReason !== laterReportsExist)).toBe(true)
+  })
+
+  async function creationContext(token: string, businessDate: string) {
+    return graphql(token, `query ($input: ReportCreationContextInput) {
+      reportCreationContext(input: $input) { businessDate slots { id canCreate blockedReason interval { startTime } } }
+    }`, { input: { businessDate } })
+  }
+
+  async function createReportOn(token: string, businessDate: string, slotId: string) {
+    return graphql(token, `mutation ($input: CreateReportInput!) { createReport(input: $input) { created report { businessDate ${detailFields} } } }`, {
+      input: { slotId, businessDate },
+    })
+  }
+
   async function login(username: string, password: string): Promise<string> {
     const response = await request(app.getHttpServer()).post('/api/auth/session').set('origin', 'http://localhost:5173').send({ username, password }).expect(200)
     return response.body.accessToken as string

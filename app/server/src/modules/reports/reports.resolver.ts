@@ -20,6 +20,8 @@ import {
   DeleteReportInput,
   financialSummaryInputSchema,
   FinancialSummaryInput,
+  reportCreationContextInputSchema,
+  ReportCreationContextInput,
   reportInputSchema,
   ReportInput,
   reportsInputSchema,
@@ -42,8 +44,12 @@ export class ReportsResolver {
 
   @Query('reportCreationContext')
   @UseGuards(...tenantGuards)
-  async creationContext(@CurrentTenant() tenant: AuthorizedTenant): Promise<GraphqlQuery['reportCreationContext']> {
-    const context = await this.reports.creationContext(this.toTenant(tenant))
+  async creationContext(
+    @CurrentActor() actor: AuthenticatedActor,
+    @CurrentTenant() tenant: AuthorizedTenant,
+    @Args('input', new ZodValidationPipe(reportCreationContextInputSchema)) input: ReportCreationContextInput,
+  ): Promise<GraphqlQuery['reportCreationContext']> {
+    const context = await this.reports.creationContext(this.toTenant(tenant), this.toActor(actor), input?.businessDate)
     return {
       businessDate: context.businessDate,
       slots: context.slots.map(({ id, shift, interval, report, canCreate, blockedReason }) => ({
@@ -102,7 +108,7 @@ export class ReportsResolver {
 
   @Mutation('createReport')
   @UseGuards(...roleGuards)
-  @RequireRoles(UserRole.MEMBER)
+  @RequireRoles(UserRole.MEMBER, UserRole.ADMIN, UserRole.SUPERADMIN)
   async create(
     @CurrentActor() actor: AuthenticatedActor,
     @CurrentTenant() tenant: AuthorizedTenant,

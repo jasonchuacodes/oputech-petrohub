@@ -1,4 +1,10 @@
-import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  keepPreviousData,
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
 import {
   CreateReportDocument,
   DeleteReportDocument,
@@ -26,7 +32,9 @@ export type ReportDetailRecord = ReportDetailFieldsFragment
 
 export const reportKeys = {
   all: (tenantId: string) => ['reports', tenantId] as const,
-  context: (tenantId: string) => ['reports', tenantId, 'creation-context'] as const,
+  contexts: (tenantId: string) => ['reports', tenantId, 'creation-context'] as const,
+  context: (tenantId: string, businessDate?: string) =>
+    [...reportKeys.contexts(tenantId), businessDate ?? 'today'] as const,
   lists: (tenantId: string) => ['reports', tenantId, 'list'] as const,
   list: (tenantId: string, input: ReportsInput) =>
     [...reportKeys.lists(tenantId), input] as const,
@@ -52,17 +60,25 @@ export function submittedReportsInput(date: string): ReportsInput {
   return { startDate: date, endDate: date, submittedOnly: true, offset: 0, limit: 5 }
 }
 
-export function reportCreationContextQueryOptions(tenantId: string) {
+export function reportCreationContextQueryOptions(tenantId: string, businessDate?: string) {
   return queryOptions({
-    queryKey: reportKeys.context(tenantId),
+    queryKey: reportKeys.context(tenantId, businessDate),
     queryFn: async () =>
-      (await graphqlClient.request(ReportCreationContextDocument, undefined, { tenantId }))
-        .reportCreationContext,
+      (
+        await graphqlClient.request(
+          ReportCreationContextDocument,
+          { input: businessDate ? { businessDate } : null },
+          { tenantId },
+        )
+      ).reportCreationContext,
   })
 }
 
-export function useReportCreationContextQuery(tenantId: string) {
-  return useQuery(reportCreationContextQueryOptions(tenantId))
+export function useReportCreationContextQuery(tenantId: string, businessDate?: string) {
+  return useQuery({
+    ...reportCreationContextQueryOptions(tenantId, businessDate),
+    placeholderData: keepPreviousData,
+  })
 }
 
 export function reportsQueryOptions(tenantId: string, input: ReportsInput = {}) {
@@ -111,7 +127,7 @@ export function useCreateReportMutation(tenantId: string) {
     onSuccess: async ({ report }) => {
       queryClient.setQueryData(reportKeys.detail(tenantId, report.id), report)
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: reportKeys.context(tenantId) }),
+        queryClient.invalidateQueries({ queryKey: reportKeys.contexts(tenantId) }),
         queryClient.invalidateQueries({ queryKey: reportKeys.lists(tenantId) }),
       ])
     },

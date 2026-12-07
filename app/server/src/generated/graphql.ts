@@ -720,6 +720,11 @@ export type QueryReportArgs = {
 };
 
 
+export type QueryReportCreationContextArgs = {
+  input?: InputMaybe<ReportCreationContextInput>;
+};
+
+
 export type QueryReportsArgs = {
   input: ReportsInput;
 };
@@ -820,6 +825,10 @@ export type ReportCreationContext = {
   __typename?: 'ReportCreationContext';
   businessDate: Scalars['String']['output'];
   slots: Array<ReportSlot>;
+};
+
+export type ReportCreationContextInput = {
+  businessDate?: InputMaybe<Scalars['String']['input']>;
 };
 
 export type ReportInput = {
@@ -1339,6 +1348,7 @@ export type ResolversTypes = {
   RecurringIncomeFieldInput: RecurringIncomeFieldInput;
   Report: ResolverTypeWrapper<Report>;
   ReportCreationContext: ResolverTypeWrapper<ReportCreationContext>;
+  ReportCreationContextInput: ReportCreationContextInput;
   ReportInput: ReportInput;
   ReportIntervalSnapshot: ResolverTypeWrapper<ReportIntervalSnapshot>;
   ReportPage: ResolverTypeWrapper<ReportPage>;
@@ -1455,6 +1465,7 @@ export type ResolversParentTypes = {
   RecurringIncomeFieldInput: RecurringIncomeFieldInput;
   Report: Report;
   ReportCreationContext: ReportCreationContext;
+  ReportCreationContextInput: ReportCreationContextInput;
   ReportInput: ReportInput;
   ReportIntervalSnapshot: ReportIntervalSnapshot;
   ReportPage: ReportPage;
@@ -1749,7 +1760,7 @@ export type QueryResolvers<ContextType = GraphqlContext, ParentType extends Reso
   myProfile?: Resolver<ResolversTypes['UserDetails'], ParentType, ContextType>;
   recurringIncomeConfiguration?: Resolver<ResolversTypes['RecurringIncomeConfiguration'], ParentType, ContextType>;
   report?: Resolver<ResolversTypes['Report'], ParentType, ContextType, RequireFields<QueryReportArgs, 'input'>>;
-  reportCreationContext?: Resolver<ResolversTypes['ReportCreationContext'], ParentType, ContextType>;
+  reportCreationContext?: Resolver<ResolversTypes['ReportCreationContext'], ParentType, ContextType, Partial<QueryReportCreationContextArgs>>;
   reports?: Resolver<ResolversTypes['ReportPage'], ParentType, ContextType, RequireFields<QueryReportsArgs, 'input'>>;
   shifts?: Resolver<Array<ResolversTypes['Shift']>, ParentType, ContextType>;
   stockMovements?: Resolver<ResolversTypes['StockMovementPage'], ParentType, ContextType, RequireFields<QueryStockMovementsArgs, 'input'>>;

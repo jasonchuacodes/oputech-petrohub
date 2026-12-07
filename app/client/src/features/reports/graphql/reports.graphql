@@ -61,8 +61,8 @@ fragment ReportDetailFields on Report {
   }
 }
 
-query ReportCreationContext {
-  reportCreationContext {
+query ReportCreationContext($input: ReportCreationContextInput) {
+  reportCreationContext(input: $input) {
     businessDate
     slots {
       id

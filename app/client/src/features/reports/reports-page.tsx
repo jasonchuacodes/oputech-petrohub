@@ -1,64 +1,66 @@
-'use client'
+'use client';
 
-import { ChevronRight, Eye, MoreVertical, Plus, Trash2 } from 'lucide-react'
-import Link from 'next/link'
-import { useRouter } from 'next/navigation'
-import { useState } from 'react'
-import { toast } from 'sonner'
-import { Button } from '~/components/ui/button'
-import { ConfirmationDialog } from '~/components/ui/confirmation-dialog'
-import { DataTable, type DataTableColumn } from '~/components/ui/data-table'
-import { DateRangePicker } from '~/components/ui/date-range-picker'
+import { ChevronRight, Eye, MoreVertical, Plus, Trash2 } from 'lucide-react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+import { toast } from 'sonner';
+import { Button } from '~/components/ui/button';
+import { ConfirmationDialog } from '~/components/ui/confirmation-dialog';
+import { DataTable, type DataTableColumn } from '~/components/ui/data-table';
+import { DateRangePicker } from '~/components/ui/date-range-picker';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from '~/components/ui/dropdown-menu'
-import { Input } from '~/components/ui/input'
-import { PageHeader } from '~/components/ui/page-header'
-import { Spinner } from '~/components/ui/spinner'
-import type { ReportsQuery } from '~/generated/graphql'
-import { cn } from '~/utils/cn'
-import { formatShiftTime } from '~/utils/time'
-import { useSessionQuery } from '../auth/auth.queries'
-import { useActiveTenant } from '../layout/use-active-tenant'
-import { useReportDetailPrefetch } from '../layout/navigation-prefetch'
-import type { TenantAccess } from '../tenants/tenants.queries'
-import { CreateReportSheet } from './create-report-sheet'
-import { currentReportMonth } from './report-date-range'
-import { formatMoney } from './report-detail/utils'
+} from '~/components/ui/dropdown-menu';
+import { Input } from '~/components/ui/input';
+import { PageHeader } from '~/components/ui/page-header';
+import { Spinner } from '~/components/ui/spinner';
+import type { ReportsQuery } from '~/generated/graphql';
+import { cn } from '~/utils/cn';
+import { formatShiftTime } from '~/utils/time';
+import { useSessionQuery } from '../auth/auth.queries';
+import { useActiveTenant } from '../layout/use-active-tenant';
+import { useReportDetailPrefetch } from '../layout/navigation-prefetch';
+import type { TenantAccess } from '../tenants/tenants.queries';
+import { CreateReportSheet } from './create-report-sheet';
+import { currentReportMonth } from './report-date-range';
+import { formatMoney } from './report-detail/utils';
 import {
   useDeleteReportMutation,
   useReportQuery,
   useReportsQuery,
   reportsPageInput,
-} from './reports.queries'
+} from './reports.queries';
 
-type ReportListItem = ReportsQuery['reports']['items'][number]
+type ReportListItem = ReportsQuery['reports']['items'][number];
 
 export function ReportsPage() {
-  const access = useActiveTenant()
-  return <TenantReportsPage key={access.tenant.id} access={access} />
+  const access = useActiveTenant();
+  return <TenantReportsPage key={access.tenant.id} access={access} />;
 }
 
 function TenantReportsPage({ access }: { access: TenantAccess }) {
-  const router = useRouter()
-  const session = useSessionQuery()
-  const administrator = access.role === 'admin' || access.role === 'superadmin'
-  const [range, setRange] = useState(() => currentReportMonth(access.tenant.timezone))
-  const [creating, setCreating] = useState(false)
-  const [deletingReportId, setDeletingReportId] = useState<string>()
-  const prefetchReport = useReportDetailPrefetch(access.tenant.id)
-  const reports = useReportsQuery(access.tenant.id, reportsPageInput(range, administrator))
-  const items = reports.data?.items ?? []
-  const userId = session.data?.user.id
+  const router = useRouter();
+  const session = useSessionQuery();
+  const administrator = access.role === 'admin' || access.role === 'superadmin';
+  const [range, setRange] = useState(() => currentReportMonth(access.tenant.timezone));
+  const [creating, setCreating] = useState(false);
+  const [deletingReportId, setDeletingReportId] = useState<string>();
+  const prefetchReport = useReportDetailPrefetch(access.tenant.id);
+  const reports = useReportsQuery(access.tenant.id, reportsPageInput(range, administrator));
+  const items = reports.data?.items ?? [];
+  const userId = session.data?.user.id;
   const columns: DataTableColumn<ReportListItem>[] = [
     {
       id: 'businessDate',
       heading: 'Date',
       width: 150,
-      cell: (report) => <span className="font-medium text-text-heading">{report.businessDate}</span>,
+      cell: (report) => (
+        <span className="font-medium text-text-heading">{report.businessDate}</span>
+      ),
     },
     {
       id: 'shiftName',
@@ -104,7 +106,7 @@ function TenantReportsPage({ access }: { access: TenantAccess }) {
         />
       ),
     },
-  ]
+  ];
 
   return (
     <div className="mx-auto flex w-full flex-col gap-5 px-5 py-5 md:max-w-4xl md:p-6 wide:max-w-7xl">
@@ -112,7 +114,7 @@ function TenantReportsPage({ access }: { access: TenantAccess }) {
         title="Reports"
         description={`Review ${access.tenant.name} shift reports.`}
         action={
-          access.role === 'member' ? (
+          access.role === 'superadmin' || access.role === 'admin' ? (
             <Button type="button" onClick={() => setCreating(true)}>
               <Plus aria-hidden="true" /> Create report
             </Button>
@@ -176,10 +178,7 @@ function TenantReportsPage({ access }: { access: TenantAccess }) {
                 </Link>
               ))}
             </section>
-            <section
-              aria-label="Report table"
-              className="hidden md:block"
-            >
+            <section aria-label="Report table" className="hidden md:block">
               <DataTable
                 collection={DataTable.collection({
                   items,
@@ -194,7 +193,9 @@ function TenantReportsPage({ access }: { access: TenantAccess }) {
         )}
         {reports.data && items.length === 0 && (
           <p className="rounded-md bg-card p-5 text-center text-sm text-text-secondary shadow-card">
-            {administrator ? 'No reports found in this date range.' : 'No reports have been created.'}
+            {administrator
+              ? 'No reports found in this date range.'
+              : 'No reports have been created.'}
           </p>
         )}
       </div>
@@ -202,8 +203,8 @@ function TenantReportsPage({ access }: { access: TenantAccess }) {
         <CreateReportSheet
           onClose={() => setCreating(false)}
           onOpenReport={(id) => {
-            setCreating(false)
-            router.push(`/report/${id}`)
+            setCreating(false);
+            router.push(`/report/${id}`);
           }}
         />
       )}
@@ -217,7 +218,7 @@ function TenantReportsPage({ access }: { access: TenantAccess }) {
         />
       )}
     </div>
-  )
+  );
 }
 
 function ReportRowActions({
@@ -228,16 +229,16 @@ function ReportRowActions({
   onView,
   onDelete,
 }: {
-  report: ReportListItem
-  role: TenantAccess['role']
-  userId?: string
-  onIntent: () => void
-  onView: () => void
-  onDelete: () => void
+  report: ReportListItem;
+  role: TenantAccess['role'];
+  userId?: string;
+  onIntent: () => void;
+  onView: () => void;
+  onDelete: () => void;
 }) {
   const canRequestDelete =
     report.status !== 'revoked' &&
-    (role === 'admin' || role === 'superadmin' || report.creatorId === userId)
+    (role === 'admin' || role === 'superadmin' || report.creatorId === userId);
 
   return (
     <DropdownMenu>
@@ -254,16 +255,12 @@ function ReportRowActions({
         <DropdownMenuItem onSelect={onView}>
           <Eye aria-hidden="true" /> View
         </DropdownMenuItem>
-        <DropdownMenuItem
-          variant="destructive"
-          disabled={!canRequestDelete}
-          onSelect={onDelete}
-        >
+        <DropdownMenuItem variant="destructive" disabled={!canRequestDelete} onSelect={onDelete}>
           <Trash2 aria-hidden="true" /> Delete
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
-  )
+  );
 }
 
 function ReportDeleteDialog({
@@ -273,42 +270,42 @@ function ReportDeleteDialog({
   userId,
   onClose,
 }: {
-  tenantId: string
-  reportId: string
-  role: TenantAccess['role']
-  userId: string
-  onClose: () => void
+  tenantId: string;
+  reportId: string;
+  role: TenantAccess['role'];
+  userId: string;
+  onClose: () => void;
 }) {
-  const report = useReportQuery(tenantId, reportId)
-  const deleteReport = useDeleteReportMutation(tenantId)
-  const [reason, setReason] = useState('')
-  const [error, setError] = useState<string>()
-  const administrator = role === 'admin' || role === 'superadmin'
+  const report = useReportQuery(tenantId, reportId);
+  const deleteReport = useDeleteReportMutation(tenantId);
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState<string>();
+  const administrator = role === 'admin' || role === 'superadmin';
   const canDelete = Boolean(
     report.data &&
-      (administrator || report.data.creatorId === userId) &&
-      report.data.status !== 'revoked' &&
-      !report.data.legacy &&
-      report.data.disposals &&
-      !report.data.disposals.successorBatchId,
-  )
+    (administrator || report.data.creatorId === userId) &&
+    report.data.status !== 'revoked' &&
+    !report.data.legacy &&
+    report.data.disposals &&
+    !report.data.disposals.successorBatchId,
+  );
 
   const remove = async () => {
-    if (!canDelete || !report.data?.disposals || reason.trim().length < 3) return
-    setError(undefined)
+    if (!canDelete || !report.data?.disposals || reason.trim().length < 3) return;
+    setError(undefined);
     try {
       await deleteReport.mutateAsync({
         reportId: report.data.id,
         expectedReportRevision: report.data.revision,
         expectedDisposalRevision: report.data.disposals.revision,
         reason: reason.trim(),
-      })
-      toast.success('Report deleted and report effects rolled back')
-      onClose()
+      });
+      toast.success('Report deleted and report effects rolled back');
+      onClose();
     } catch {
-      setError('Unable to delete this report. A later report may depend on its readings.')
+      setError('Unable to delete this report. A later report may depend on its readings.');
     }
-  }
+  };
 
   return (
     <ConfirmationDialog
@@ -349,24 +346,28 @@ function ReportDeleteDialog({
       )}
       {error && <p className="mt-2 text-sm text-destructive">{error}</p>}
     </ConfirmationDialog>
-  )
+  );
 }
 
 function Money({ value }: { value?: string | null }) {
-  return <span className="tabular-nums">{value === null || value === undefined ? '—' : formatMoney(value)}</span>
+  return (
+    <span className="tabular-nums">
+      {value === null || value === undefined ? '—' : formatMoney(value)}
+    </span>
+  );
 }
 
 function formatReportCardDate(value: string): string {
-  const [year, month, day] = value.split('-').map(Number)
+  const [year, month, day] = value.split('-').map(Number);
   return new Intl.DateTimeFormat('en-US', {
     month: 'long',
     day: 'numeric',
     year: 'numeric',
-  }).format(new Date(year, month - 1, day))
+  }).format(new Date(year, month - 1, day));
 }
 
 function ReportStatusPill({ status }: { status: ReportListItem['status'] }) {
-  const label = status === 'submitted' ? 'Submitted' : status === 'revoked' ? 'Revoked' : 'Draft'
+  const label = status === 'submitted' ? 'Submitted' : status === 'revoked' ? 'Revoked' : 'Draft';
 
   return (
     <span
@@ -381,5 +382,5 @@ function ReportStatusPill({ status }: { status: ReportListItem['status'] }) {
     >
       {label}
     </span>
-  )
+  );
 }

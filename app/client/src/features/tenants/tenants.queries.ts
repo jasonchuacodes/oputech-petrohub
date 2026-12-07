@@ -74,7 +74,7 @@ export function useCreateShiftMutation(tenantId: string) {
     onSuccess: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: tenantKeys.shifts(tenantId) }),
-        queryClient.invalidateQueries({ queryKey: reportKeys.context(tenantId) }),
+        queryClient.invalidateQueries({ queryKey: reportKeys.contexts(tenantId) }),
       ])
     },
   })
@@ -88,7 +88,7 @@ export function useUpdateShiftMutation(tenantId: string) {
     onSuccess: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: tenantKeys.shifts(tenantId) }),
-        queryClient.invalidateQueries({ queryKey: reportKeys.context(tenantId) }),
+        queryClient.invalidateQueries({ queryKey: reportKeys.contexts(tenantId) }),
       ])
     },
   })
@@ -103,7 +103,7 @@ export function useDeleteShiftMutation(tenantId: string) {
     onSuccess: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: tenantKeys.shifts(tenantId) }),
-        queryClient.invalidateQueries({ queryKey: reportKeys.context(tenantId) }),
+        queryClient.invalidateQueries({ queryKey: reportKeys.contexts(tenantId) }),
       ])
     },
   })
