@@ -33,6 +33,8 @@ fragment ReportDetailFields on Report {
   effective
   revokedFromStatus
   revokedById
+  lastEditedAt
+  lastEditedByName
   remarks
   incomeEntries { id recurringIncomeFieldId description notes amount }
   expenseEntries { id recurringIncomeFieldId description notes amount }
@@ -121,6 +123,10 @@ mutation CreateReport($input: CreateReportInput!) {
 
 mutation SaveReportDraft($input: SaveReportDraftInput!) {
   saveReportDraft(input: $input) { ...ReportDetailFields }
+}
+
+mutation UpdateSubmittedReport($input: UpdateSubmittedReportInput!) {
+  updateSubmittedReport(input: $input) { ...ReportDetailFields }
 }
 
 mutation UpdateReportRemarks($input: UpdateReportRemarksInput!) {

@@ -150,6 +150,15 @@ export class Report {
   @Prop({ trim: true, type: String })
   revocationReason?: string
 
+  @Prop({ type: Date })
+  lastEditedAt?: Date
+
+  @Prop({ type: Types.ObjectId })
+  lastEditedById?: Types.ObjectId
+
+  @Prop({ trim: true, type: String })
+  lastEditedByName?: string
+
   revision!: number
   createdAt!: Date
   updatedAt!: Date

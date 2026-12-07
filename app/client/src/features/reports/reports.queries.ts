@@ -15,6 +15,7 @@ import {
   SaveReportDraftDocument,
   SubmitReportDocument,
   UpdateReportRemarksDocument,
+  UpdateSubmittedReportDocument,
   type DeleteReportInput,
   type FinancialSummaryInput,
   type ReportFieldsFragment,
@@ -23,6 +24,7 @@ import {
   type ReportTransitionInput,
   type SaveReportDraftInput,
   type UpdateReportRemarksInput,
+  type UpdateSubmittedReportInput,
 } from '~/generated/graphql'
 import { graphqlClient } from '~/lib/graphql'
 import { inventoryKeys } from '../inventory/inventory.queries'
@@ -158,6 +160,25 @@ export function useSaveReportDraftMutation(tenantId: string) {
         (current) => !current || report.revision >= current.revision ? report : current,
       )
       void queryClient.invalidateQueries({ queryKey: reportKeys.lists(tenantId) })
+    },
+  })
+}
+
+export function useUpdateSubmittedReportMutation(tenantId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (input: UpdateSubmittedReportInput) =>
+      (await graphqlClient.request(UpdateSubmittedReportDocument, { input }, { tenantId }))
+        .updateSubmittedReport,
+    onSuccess: async (report) => {
+      queryClient.setQueryData(reportKeys.detail(tenantId, report.id), report)
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: reportKeys.all(tenantId),
+          predicate: (query) => query.queryKey[2] !== report.id,
+        }),
+        queryClient.invalidateQueries({ queryKey: inventoryKeys.all(tenantId) }),
+      ])
     },
   })
 }

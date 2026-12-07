@@ -10,6 +10,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { ClientError } from 'graphql-request';
 import { useFieldArray, useForm, useWatch } from 'react-hook-form';
 import { toast } from 'sonner';
 import { useDisclosure } from '~/hooks/useDisclosure';
@@ -19,6 +20,7 @@ import {
   useSaveReportDraftMutation,
   useSubmitReportMutation,
   useUpdateReportRemarksMutation,
+  useUpdateSubmittedReportMutation,
 } from '../reports.queries';
 import {
   reportDetailFormSchema,
@@ -56,6 +58,7 @@ function useReportEditorState({
   const submitReport = useSubmitReportMutation(tenantId);
   const deleteReport = useDeleteReportMutation(tenantId);
   const updateRemarks = useUpdateReportRemarksMutation(tenantId);
+  const updateSubmitted = useUpdateSubmittedReportMutation(tenantId);
   const reportRef = useRef(report);
   const savedRemarksRef = useRef(report.remarks);
   const [tab, setTab] = useState<'detail' | 'lubricants' | 'disposals'>('detail');
@@ -78,14 +81,22 @@ function useReportEditorState({
   const [submitting, setSubmitting] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [savingRemarks, setSavingRemarks] = useState(false);
+  const [savingChanges, setSavingChanges] = useState(false);
   const savedValuesRef = useRef(cloneFormValues(toFormValues(report)));
   const failedSaveSignatureRef = useRef<string | undefined>(undefined);
   const inFlightSaveRef = useRef<Promise<ReportDetailRecord | undefined> | undefined>(undefined);
   const foregroundActionRef = useRef(false);
   const administrator = role === 'admin' || role === 'superadmin';
   const reportOwner = report.creatorId === userId;
-  const canEdit =
+  const editableDraft =
     report.status === 'draft' && !report.legacy && (administrator || reportOwner);
+  // Administrators can correct submitted reports; changes are staged and saved explicitly.
+  const editingSubmitted =
+    report.status === 'submitted' && report.effective && !report.legacy && administrator;
+  const canEdit = editableDraft || editingSubmitted;
+  // Newer reports open from this report's closing readings, so they lock the pump readings.
+  const readingsLocked = editingSubmitted && Boolean(report.disposals?.successorBatchId);
+  const canEditReadings = canEdit && !readingsLocked;
   const canEditRemarks =
     (report.status === 'draft' && (administrator || reportOwner)) ||
     (report.status === 'submitted' && administrator);
@@ -125,8 +136,14 @@ function useReportEditorState({
   const hasUnsavedChanges = valuesSignature !== savedValuesSignature;
   const remarksDirty = remarks !== savedRemarks;
   const remarksValidation = reportRemarksSchema.safeParse(remarks);
+  const hasChanges = hasUnsavedChanges || remarksDirty;
   const pending =
-    submitting || deleting || savingRemarks || submitReport.isPending || deleteReport.isPending;
+    submitting ||
+    deleting ||
+    savingRemarks ||
+    savingChanges ||
+    submitReport.isPending ||
+    deleteReport.isPending;
 
   const openFinancialEntry = (kind: FinancialEntryTarget['kind'], index?: number) => {
     if (
@@ -222,14 +239,68 @@ function useReportEditorState({
       const result = reportDetailFormSchema.safeParse(form.getValues());
       if (!result.success) return undefined;
       setActionError(undefined);
+      // Submitted reports keep edits staged in the form until "Save changes".
+      if (editingSubmitted) return reportRef.current;
       return persistDraft(result.data);
     },
-    [form, persistDraft],
+    [editingSubmitted, form, persistDraft],
   );
+
+  const saveChanges = async () => {
+    if (!editingSubmitted || foregroundActionRef.current) return;
+    const valid = await form.trigger();
+    const valuesResult = reportDetailFormSchema.safeParse(form.getValues());
+    const remarksResult = reportRemarksSchema.safeParse(remarks);
+    if (!valid || !valuesResult.success) {
+      setActionError('Review the highlighted fields before saving.');
+      return;
+    }
+    if (!remarksResult.success) {
+      setActionError(remarksResult.error.issues[0]?.message ?? 'Review the remarks and try again.');
+      return;
+    }
+    foregroundActionRef.current = true;
+    setSavingChanges(true);
+    setActionError(undefined);
+    try {
+      const values = cloneFormValues(valuesResult.data);
+      const current = reportRef.current;
+      const { disposalReadings, ...entries } = toSaveInput(current, values);
+      const readingsChanged =
+        JSON.stringify(values.disposalReadings) !==
+        JSON.stringify(savedValuesRef.current.disposalReadings);
+      const updated = await updateSubmitted.mutateAsync({
+        ...entries,
+        remarks: remarksResult.data,
+        disposalReadings: canEditReadings && readingsChanged ? disposalReadings : null,
+      });
+      reportRef.current = updated;
+      savedValuesRef.current = values;
+      setSavedValuesSignature(JSON.stringify(values));
+      savedRemarksRef.current = updated.remarks;
+      setSavedRemarks(updated.remarks);
+      setRemarks(updated.remarks);
+      toast.success('Report changes saved');
+    } catch (error) {
+      setActionError(
+        serverMessage(error) ??
+          'Unable to save changes. The report may have changed; reload before trying again.',
+      );
+    } finally {
+      foregroundActionRef.current = false;
+      setSavingChanges(false);
+    }
+  };
+
+  const discardChanges = () => {
+    form.reset(cloneFormValues(savedValuesRef.current));
+    setRemarks(savedRemarksRef.current);
+    setActionError(undefined);
+  };
 
   useEffect(() => {
     if (
-      !canEdit ||
+      !editableDraft ||
       !hasUnsavedChanges ||
       !isValid ||
       saveFailed ||
@@ -241,7 +312,7 @@ function useReportEditorState({
     }, 750);
     return () => window.clearTimeout(timer);
   }, [
-    canEdit,
+    editableDraft,
     hasUnsavedChanges,
     isValid,
     pending,
@@ -377,8 +448,15 @@ function useReportEditorState({
     tab,
     setTab,
     canEdit,
+    canEditReadings,
+    readingsLocked,
+    editingSubmitted,
     canEditRemarks,
     canDelete,
+    hasChanges,
+    saveChanges,
+    discardChanges,
+    saveChangesPending: savingChanges,
     isValid,
     pending,
     remarks,
@@ -409,6 +487,12 @@ function useReportEditorState({
     deleteReason,
     setDeleteReason,
   };
+}
+
+function serverMessage(error: unknown): string | undefined {
+  if (!(error instanceof ClientError)) return undefined;
+  const message = error.response.errors?.[0]?.message;
+  return message && message !== 'Please correct the invalid input fields.' ? message : undefined;
 }
 
 type ReportEditorContextValue = ReturnType<typeof useReportEditorState>;

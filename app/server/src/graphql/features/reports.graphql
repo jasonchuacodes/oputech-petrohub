@@ -8,6 +8,7 @@ extend type Query {
 extend type Mutation {
   createReport(input: CreateReportInput!): CreateReportPayload!
   saveReportDraft(input: SaveReportDraftInput!): Report!
+  updateSubmittedReport(input: UpdateSubmittedReportInput!): Report!
   updateReportRemarks(input: UpdateReportRemarksInput!): Report!
   submitReport(input: ReportTransitionInput!): Report!
   deleteReport(input: DeleteReportInput!): Report!
@@ -54,6 +55,17 @@ input SaveReportDraftInput {
   expenseEntries: [FinancialEntryInput!]!
   lubricantSales: [LubricantSaleInput!]
   disposalReadings: [EditableDisposalInput!]!
+}
+
+input UpdateSubmittedReportInput {
+  reportId: ObjectId!
+  expectedReportRevision: Int!
+  expectedDisposalRevision: Int!
+  incomeEntries: [FinancialEntryInput!]!
+  expenseEntries: [FinancialEntryInput!]!
+  lubricantSales: [LubricantSaleInput!]!
+  remarks: String!
+  disposalReadings: [EditableDisposalInput!]
 }
 
 input UpdateReportRemarksInput {
@@ -172,6 +184,9 @@ type Report {
   revokedById: ObjectId
   revokedByName: String
   revocationReason: String
+  lastEditedAt: String
+  lastEditedById: ObjectId
+  lastEditedByName: String
 }
 
 type LubricantSale {

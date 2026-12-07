@@ -136,6 +136,7 @@ function movementLabel(type: string) {
   if (type === 'stock_out') return 'Stock out'
   if (type === 'report_sale') return 'Report sale'
   if (type === 'report_reversal') return 'Report reversal'
+  if (type === 'report_adjustment') return 'Report adjustment'
   if (type === 'reconcile_count') return 'Reconcile count'
   return 'Stock movement'
 }

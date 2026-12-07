@@ -53,6 +53,7 @@ function RemarksSection() {
     remarksPending,
     pending,
     saveRemarks,
+    editingSubmitted,
   } = useReportEditor();
 
   return (
@@ -78,15 +79,17 @@ function RemarksSection() {
               <span className={cn('text-xs text-text-tertiary', !remarksValid && 'text-destructive')}>
                 {remarksError ?? `${remarks.length}/1,000 characters`}
               </span>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={!remarksDirty || !remarksValid || pending}
-                onClick={() => void saveRemarks()}
-              >
-                {remarksPending && <Spinner className="size-4" />}
-                {remarksPending ? 'Saving…' : 'Save remarks'}
-              </Button>
+              {!editingSubmitted && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={!remarksDirty || !remarksValid || pending}
+                  onClick={() => void saveRemarks()}
+                >
+                  {remarksPending && <Spinner className="size-4" />}
+                  {remarksPending ? 'Saving…' : 'Save remarks'}
+                </Button>
+              )}
             </div>
           </>
         ) : (
@@ -299,6 +302,12 @@ export function SummaryCard({ compact = false }: { compact?: boolean }) {
           <p className="text-sm text-text-secondary">
             Created by <span className="font-medium text-text-heading">{report.creatorName}</span>
           </p>
+          {report.lastEditedByName && (
+            <p className="mt-1 text-xs text-text-tertiary">
+              Last edited by {report.lastEditedByName}
+              {report.lastEditedAt ? ` · ${new Date(report.lastEditedAt).toLocaleString()}` : ''}
+            </p>
+          )}
         </footer>
       )}
     </section>

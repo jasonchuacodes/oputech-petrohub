@@ -36,7 +36,9 @@ export function DisposalReadingSheet({
   const {
     report,
     form,
-    canEdit,
+    canEditReadings: canEdit,
+    readingsLocked,
+    editingSubmitted,
     submitReportPending,
     deleteReportPending,
     actionError,
@@ -250,7 +252,16 @@ export function DisposalReadingSheet({
         </dl>
 
         {!canEdit && (
-          <p className="mt-4 text-sm text-text-secondary">This report is read-only.</p>
+          <p className="mt-4 text-sm text-text-secondary">
+            {readingsLocked
+              ? 'Newer reports depend on these readings. Revoke them first to edit pump readings.'
+              : 'This report is read-only.'}
+          </p>
+        )}
+        {canEdit && editingSubmitted && (
+          <p className="mt-4 text-sm text-text-secondary">
+            Applied readings are saved with the report when you select Save changes.
+          </p>
         )}
         {actionError && (
           <p role="alert" className="mt-4 text-sm text-destructive">
@@ -265,7 +276,7 @@ export function DisposalReadingSheet({
               Cancel
             </Button>
             <Button type="button" disabled={editingDisabled} onClick={() => void handleSave()}>
-              {saving ? 'Saving…' : 'Save'}
+              {saving ? 'Saving…' : editingSubmitted ? 'Apply' : 'Save'}
             </Button>
           </div>
         ) : (

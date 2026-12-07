@@ -449,6 +449,7 @@ export type Mutation = {
   updateRecurringIncomeConfiguration: RecurringIncomeConfiguration;
   updateReportRemarks: Report;
   updateShift: Shift;
+  updateSubmittedReport: Report;
   updateTenant: TenantSummary;
   updateUser: User;
 };
@@ -649,6 +650,11 @@ export type MutationUpdateShiftArgs = {
 };
 
 
+export type MutationUpdateSubmittedReportArgs = {
+  input: UpdateSubmittedReportInput;
+};
+
+
 export type MutationUpdateTenantArgs = {
   input: UpdateTenantInput;
 };
@@ -801,6 +807,9 @@ export type Report = {
   id: Scalars['ObjectId']['output'];
   incomeEntries: Array<FinancialEntry>;
   interval: ReportIntervalSnapshot;
+  lastEditedAt?: Maybe<Scalars['String']['output']>;
+  lastEditedById?: Maybe<Scalars['ObjectId']['output']>;
+  lastEditedByName?: Maybe<Scalars['String']['output']>;
   legacy: Scalars['Boolean']['output'];
   lubricantSales: Array<LubricantSale>;
   remarks: Scalars['String']['output'];
@@ -950,6 +959,7 @@ export type StockMovementPageInfo = {
 export type StockMovementType =
   | 'opening'
   | 'reconcile_count'
+  | 'report_adjustment'
   | 'report_reversal'
   | 'report_sale'
   | 'stock_in'
@@ -1091,6 +1101,17 @@ export type UpdateShiftInput = {
   name: Scalars['String']['input'];
   shiftId: Scalars['ObjectId']['input'];
   startTime: Scalars['String']['input'];
+};
+
+export type UpdateSubmittedReportInput = {
+  disposalReadings?: InputMaybe<Array<EditableDisposalInput>>;
+  expectedDisposalRevision: Scalars['Int']['input'];
+  expectedReportRevision: Scalars['Int']['input'];
+  expenseEntries: Array<FinancialEntryInput>;
+  incomeEntries: Array<FinancialEntryInput>;
+  lubricantSales: Array<LubricantSaleInput>;
+  remarks: Scalars['String']['input'];
+  reportId: Scalars['ObjectId']['input'];
 };
 
 export type UpdateTenantInput = {
@@ -1384,6 +1405,7 @@ export type ResolversTypes = {
   UpdateRecurringIncomeConfigurationInput: UpdateRecurringIncomeConfigurationInput;
   UpdateReportRemarksInput: UpdateReportRemarksInput;
   UpdateShiftInput: UpdateShiftInput;
+  UpdateSubmittedReportInput: UpdateSubmittedReportInput;
   UpdateTenantInput: UpdateTenantInput;
   UpdateUserInput: UpdateUserInput;
   User: ResolverTypeWrapper<User>;
@@ -1498,6 +1520,7 @@ export type ResolversParentTypes = {
   UpdateRecurringIncomeConfigurationInput: UpdateRecurringIncomeConfigurationInput;
   UpdateReportRemarksInput: UpdateReportRemarksInput;
   UpdateShiftInput: UpdateShiftInput;
+  UpdateSubmittedReportInput: UpdateSubmittedReportInput;
   UpdateTenantInput: UpdateTenantInput;
   UpdateUserInput: UpdateUserInput;
   User: User;
@@ -1725,6 +1748,7 @@ export type MutationResolvers<ContextType = GraphqlContext, ParentType extends R
   updateRecurringIncomeConfiguration?: Resolver<ResolversTypes['RecurringIncomeConfiguration'], ParentType, ContextType, RequireFields<MutationUpdateRecurringIncomeConfigurationArgs, 'input'>>;
   updateReportRemarks?: Resolver<ResolversTypes['Report'], ParentType, ContextType, RequireFields<MutationUpdateReportRemarksArgs, 'input'>>;
   updateShift?: Resolver<ResolversTypes['Shift'], ParentType, ContextType, RequireFields<MutationUpdateShiftArgs, 'input'>>;
+  updateSubmittedReport?: Resolver<ResolversTypes['Report'], ParentType, ContextType, RequireFields<MutationUpdateSubmittedReportArgs, 'input'>>;
   updateTenant?: Resolver<ResolversTypes['TenantSummary'], ParentType, ContextType, RequireFields<MutationUpdateTenantArgs, 'input'>>;
   updateUser?: Resolver<ResolversTypes['User'], ParentType, ContextType, RequireFields<MutationUpdateUserArgs, 'input'>>;
 };
@@ -1794,6 +1818,9 @@ export type ReportResolvers<ContextType = GraphqlContext, ParentType extends Res
   id?: Resolver<ResolversTypes['ObjectId'], ParentType, ContextType>;
   incomeEntries?: Resolver<Array<ResolversTypes['FinancialEntry']>, ParentType, ContextType>;
   interval?: Resolver<ResolversTypes['ReportIntervalSnapshot'], ParentType, ContextType>;
+  lastEditedAt?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  lastEditedById?: Resolver<Maybe<ResolversTypes['ObjectId']>, ParentType, ContextType>;
+  lastEditedByName?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   legacy?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   lubricantSales?: Resolver<Array<ResolversTypes['LubricantSale']>, ParentType, ContextType>;
   remarks?: Resolver<ResolversTypes['String'], ParentType, ContextType>;

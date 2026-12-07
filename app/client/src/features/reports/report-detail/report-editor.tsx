@@ -111,7 +111,7 @@ function ReportEditorLayout() {
 }
 
 function ReportNotices() {
-  const { report, canEdit } = useReportEditor();
+  const { report, canEdit, editingSubmitted, readingsLocked, hasChanges } = useReportEditor();
 
   return (
     <>
@@ -130,6 +130,17 @@ function ReportNotices() {
           <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-status-warning" />
           This draft is being prepared by {report.creatorName}. Only its creator or an administrator
           can edit it.
+        </div>
+      )}
+      {editingSubmitted && (
+        <div className="mt-4 flex gap-2 rounded-md bg-muted p-3 text-sm text-text-secondary">
+          <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-text-secondary" />
+          <span>
+            You are editing a submitted report. Changes are kept until you select Save changes
+            {hasChanges ? ' — you have unsaved changes.' : '.'}
+            {readingsLocked &&
+              ' Pump readings are locked because newer reports depend on them; income, expenses, lubricants and remarks can still be edited.'}
+          </span>
         </div>
       )}
       {report.stale && (

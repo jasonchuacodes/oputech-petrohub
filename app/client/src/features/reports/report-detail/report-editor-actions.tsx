@@ -1,6 +1,6 @@
 'use client';
 
-import { CheckCircle2, FileCog, LoaderCircle, Trash2 } from 'lucide-react';
+import { CheckCircle2, FileCog, LoaderCircle, Save, Trash2, Undo2 } from 'lucide-react';
 import { Button } from '~/components/ui/button';
 import { ConfirmationDialog } from '~/components/ui/confirmation-dialog';
 import { Input } from '~/components/ui/input';
@@ -17,9 +17,49 @@ export function ReportEditorFooter() {
     isValid,
     saveReportPending,
     submitConfirmation,
+    editingSubmitted,
+    hasChanges,
+    saveChanges,
+    discardChanges,
+    saveChangesPending,
   } = useReportEditor();
 
   if (!canEdit) return null;
+
+  if (editingSubmitted) {
+    return (
+      <footer className="sticky bottom-0 z-20 -mx-5 mt-auto flex shrink-0 flex-wrap gap-3 bg-background px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[0_-6px_16px_rgba(16,16,16,0.08)] md:-mx-6 md:px-6">
+        <Button
+          type="button"
+          size="lg"
+          variant="outline"
+          className="flex-1 rounded-md"
+          disabled={pending || !hasChanges}
+          onClick={discardChanges}
+        >
+          <Undo2 aria-hidden="true" />
+          Discard
+        </Button>
+        <Button
+          type="button"
+          size="lg"
+          className="flex-1 rounded-md shadow-[0_4px_14px_rgba(16,16,16,0.14)]"
+          disabled={pending || !hasChanges}
+          onClick={() => void saveChanges()}
+        >
+          {saveChangesPending ? (
+            <LoaderCircle aria-hidden="true" className="size-4 motion-safe:animate-spin" />
+          ) : (
+            <Save aria-hidden="true" />
+          )}
+          Save changes
+        </Button>
+        <span role="status" aria-live="polite" className="sr-only">
+          {saveChangesPending ? 'Saving report changes' : ''}
+        </span>
+      </footer>
+    );
+  }
 
   return (
     <footer className="sticky bottom-0 z-20 -mx-5 mt-auto flex shrink-0 flex-wrap gap-3 bg-background px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[0_-6px_16px_rgba(16,16,16,0.08)] md:-mx-6 md:px-6">

@@ -32,6 +32,8 @@ import {
   SaveReportDraftInput,
   updateReportRemarksInputSchema,
   UpdateReportRemarksInput,
+  updateSubmittedReportInputSchema,
+  UpdateSubmittedReportInput,
 } from './reports.schemas'
 import { ReportDetailRecord, ReportRecord, ReportsService } from './reports.service'
 
@@ -127,6 +129,17 @@ export class ReportsResolver {
     @Args('input', new ZodValidationPipe(saveReportDraftInputSchema)) input: SaveReportDraftInput,
   ): Promise<GraphqlMutation['saveReportDraft']> {
     return this.serializeDetail(await this.reports.saveDraft(tenant.tenantId, this.toActor(actor), input))
+  }
+
+  @Mutation('updateSubmittedReport')
+  @UseGuards(...roleGuards)
+  @RequireRoles(UserRole.ADMIN, UserRole.SUPERADMIN)
+  async updateSubmitted(
+    @CurrentActor() actor: AuthenticatedActor,
+    @CurrentTenant() tenant: AuthorizedTenant,
+    @Args('input', new ZodValidationPipe(updateSubmittedReportInputSchema)) input: UpdateSubmittedReportInput,
+  ): Promise<GraphqlMutation['updateSubmittedReport']> {
+    return this.serializeDetail(await this.reports.updateSubmitted(tenant.tenantId, this.toActor(actor), input))
   }
 
   @Mutation('updateReportRemarks')
@@ -233,6 +246,9 @@ export class ReportsResolver {
       revokedById: report.revokedById,
       revokedByName: report.revokedByName,
       revocationReason: report.revocationReason,
+      lastEditedAt: report.lastEditedAt?.toISOString(),
+      lastEditedById: report.lastEditedById,
+      lastEditedByName: report.lastEditedByName,
     }
   }
 

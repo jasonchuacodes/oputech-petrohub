@@ -51,6 +51,9 @@ describe('DisposalReadingSheet', () => {
         setValue: vi.fn(),
       },
       canEdit: true,
+      canEditReadings: true,
+      readingsLocked: false,
+      editingSubmitted: false,
       submitReportPending: false,
       deleteReportPending: false,
       actionError: undefined,
@@ -85,5 +88,27 @@ describe('DisposalReadingSheet', () => {
       expect(index).toBeGreaterThan(previousIndex)
       return index
     }, -1)
+  })
+
+  it('shows submitted readings as locked when newer reports depend on them', () => {
+    mocks.editor = {
+      ...(mocks.editor as object),
+      canEdit: true,
+      canEditReadings: false,
+      readingsLocked: true,
+      editingSubmitted: true,
+    }
+
+    const html = renderToStaticMarkup(
+      <DisposalReadingSheet
+        reading={reading}
+        index={0}
+        onClose={vi.fn()}
+        returnFocusRef={createRef<HTMLElement>()}
+      />,
+    )
+
+    expect(html).toContain('Newer reports depend on these readings')
+    expect(html).not.toContain('<input')
   })
 })

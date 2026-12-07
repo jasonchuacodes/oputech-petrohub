@@ -79,6 +79,18 @@ export const saveReportDraftInputSchema = z.object({
 }).strict()
 export type SaveReportDraftInput = z.infer<typeof saveReportDraftInputSchema>
 
+export const updateSubmittedReportInputSchema = z.object({
+  reportId: z.instanceof(Types.ObjectId),
+  expectedReportRevision: z.number().int().min(0),
+  expectedDisposalRevision: z.number().int().min(0),
+  incomeEntries: z.array(incomeEntrySchema).max(100),
+  expenseEntries: z.array(expenseEntrySchema).max(100),
+  lubricantSales: z.array(lubricantSaleInputSchema).max(100),
+  remarks: z.string().trim().max(1000),
+  disposalReadings: z.array(editableDisposalInputSchema).max(100).nullish(),
+}).strict()
+export type UpdateSubmittedReportInput = z.infer<typeof updateSubmittedReportInputSchema>
+
 export const updateReportRemarksInputSchema = z.object({
   reportId: z.instanceof(Types.ObjectId),
   expectedRevision: z.number().int().min(0),

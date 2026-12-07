@@ -7,6 +7,7 @@ export enum StockMovementType {
   STOCK_OUT = 'stock_out',
   REPORT_SALE = 'report_sale',
   REPORT_REVERSAL = 'report_reversal',
+  REPORT_ADJUSTMENT = 'report_adjustment',
   RECONCILE_COUNT = 'reconcile_count',
 }
 

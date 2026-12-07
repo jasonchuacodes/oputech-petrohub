@@ -3,6 +3,7 @@ import { NestFactory } from '@nestjs/core'
 import { hash } from 'argon2'
 import { MongoMemoryReplSet } from 'mongodb-memory-server'
 import request from 'supertest'
+import Decimal from 'decimal.js'
 import { configureApplication } from '../../../src/configure-application'
 import { FuelSetupService } from '../../../src/modules/fuel-setup/fuel-setup.service'
 import { FuelProductColor } from '../../../src/modules/fuel-setup/schemas/fuel-product.schema'
@@ -581,6 +582,98 @@ describe('report disposal lifecycle', () => {
     expect(todayContext.body.data.reportCreationContext.slots.every((slot: { blockedReason: string | null }) => slot.blockedReason !== laterReportsExist)).toBe(true)
   })
 
+  it('lets administrators edit submitted reports, locking pump readings while newer reports depend on them', async () => {
+    const memberToken = await login('report-member', 'MemberPassword123')
+    const adminToken = await login('report-admin', 'AdminPassword123')
+    const today = (await graphql(adminToken, `query { reportCreationContext { businessDate } }`)).body.data.reportCreationContext.businessDate as string
+    const yesterday = offsetDate(today, -1)
+    const listed = await graphql(adminToken, `query ($input: ReportsInput!) { reports(input: $input) { items { id status effective interval { startAt } } } }`, {
+      input: { startDate: yesterday, endDate: yesterday, offset: 0, limit: 20 },
+    })
+    expect(listed.body.errors).toBeUndefined()
+    const effective = (listed.body.data.reports.items as Array<{ id: string; status: string; effective: boolean; interval: { startAt: string } }>)
+      .filter((report) => report.effective)
+      .sort((left, right) => left.interval.startAt.localeCompare(right.interval.startAt))
+    expect(effective.map((report) => report.status)).toEqual(['submitted', 'draft'])
+    const [morningSummary, afternoonSummary] = effective as [typeof effective[number], typeof effective[number]]
+    let morning = await reportDetail(adminToken, morningSummary.id)
+    expect(morning.disposals.successorBatchId).toBeTruthy()
+    const stockBefore = await lubricantStock(adminToken)
+
+    const memberEdit = await updateSubmitted(memberToken, morning, {})
+    expect(memberEdit.body.errors?.[0]?.extensions?.originalError).toMatchObject({ code: 'FORBIDDEN' })
+
+    const lockedReadings = await updateSubmitted(adminToken, morning, {
+      disposalReadings: [{ meterId: morning.disposals.readings[0].meterId, closingReading: '107.000', calibration: '2.000' }],
+    })
+    expect(lockedReadings.body.errors?.[0]?.message).toBe('Newer reports depend on these readings. Revoke them first to edit pump readings.')
+
+    const edited = await updateSubmitted(adminToken, morning, {
+      incomeEntries: [{ id: 'income-1', description: 'Cash received', notes: null, amount: '1200.00' }],
+      lubricantSales: [{ id: 'lube-1', productId: lubricantProductId, quantity: '5' }],
+      remarks: 'Corrected after audit.',
+    })
+    expect(edited.body.errors).toBeUndefined()
+    morning = edited.body.data.updateSubmittedReport
+    expect(morning).toMatchObject({
+      status: 'submitted',
+      remarks: 'Corrected after audit.',
+      lastEditedByName: 'report-admin',
+      totals: { cashFuelSales: '1300', pumpSales: '30', overShort: '1270', lubricantSales: '625' },
+    })
+    expect(morning.lastEditedAt).toEqual(expect.any(String))
+    expect(await lubricantStock(adminToken)).toBe(new Decimal(stockBefore).minus(2).toFixed())
+
+    const staleEdit = await updateSubmitted(adminToken, { ...morning, revision: morning.revision - 1 }, {})
+    expect(staleEdit.body.errors?.[0]?.extensions?.originalError).toMatchObject({ code: 'CONFLICT' })
+
+    const afternoon = await reportDetail(adminToken, afternoonSummary.id)
+    expect((await deleteReport(adminToken, afternoon, 'Unlock earlier readings')).body.errors).toBeUndefined()
+    morning = await reportDetail(adminToken, morning.id)
+    expect(morning.disposals.successorBatchId).toBeNull()
+
+    const readingsEdited = await updateSubmitted(adminToken, morning, {
+      disposalReadings: [{ meterId: morning.disposals.readings[0].meterId, closingReading: '107.000', calibration: '2.000' }],
+    })
+    expect(readingsEdited.body.errors).toBeUndefined()
+    morning = readingsEdited.body.data.updateSubmittedReport
+    expect(morning.totals).toMatchObject({ pumpSales: '50', overShort: '1250' })
+    expect(morning.disposals.readings[0]).toMatchObject({ closingReading: '107', sales: '50' })
+
+    const context = await creationContext(adminToken, yesterday)
+    const afternoonSlot = context.body.data.reportCreationContext.slots[1]
+    const recreated = await createReportOn(adminToken, yesterday, afternoonSlot.id)
+    expect(recreated.body.errors).toBeUndefined()
+    expect(recreated.body.data.createReport.report.disposals.readings[0]).toMatchObject({ openingReading: '107', openingSource: 'previous_report' })
+
+    expect((await deleteReport(adminToken, recreated.body.data.createReport.report, 'Clean up')).body.errors).toBeUndefined()
+    expect((await deleteReport(adminToken, await reportDetail(adminToken, morning.id), 'Clean up')).body.errors).toBeUndefined()
+    expect(await lubricantStock(adminToken)).toBe(new Decimal(stockBefore).plus(3).toFixed())
+  })
+
+  async function lubricantStock(token: string): Promise<string> {
+    return (await inventoryProducts(token)).items.find((item: { id: string }) => item.id === lubricantProductId).stockCount
+  }
+
+  async function updateSubmitted(
+    token: string,
+    report: { id: string; revision: number; remarks: string; disposals: { revision: number }; incomeEntries: Array<{ id: string; description: string; notes: string | null; amount: string }>; lubricantSales: Array<{ id: string; productId: string; quantity: string }> },
+    overrides: Record<string, unknown>,
+  ) {
+    return graphql(token, `mutation ($input: UpdateSubmittedReportInput!) { updateSubmittedReport(input: $input) { lastEditedAt lastEditedByName ${detailFields} } }`, {
+      input: {
+        reportId: report.id,
+        expectedReportRevision: report.revision,
+        expectedDisposalRevision: report.disposals.revision,
+        incomeEntries: report.incomeEntries.map(({ id, description, notes, amount }) => ({ id, description, notes, amount })),
+        expenseEntries: [{ id: 'expense-1', description: 'Cash expense', notes: null, amount: '100.00' }],
+        lubricantSales: report.lubricantSales.map(({ id, productId, quantity }) => ({ id, productId, quantity })),
+        remarks: report.remarks,
+        ...overrides,
+      },
+    })
+  }
+
   async function creationContext(token: string, businessDate: string) {
     return graphql(token, `query ($input: ReportCreationContextInput) {
       reportCreationContext(input: $input) { businessDate slots { id canCreate blockedReason interval { startTime } } }
@@ -676,7 +769,7 @@ const detailFields = `
   lubricantSales { id productId productName unit quantity unitPrice amount }
   totals { cashFuelSales pumpSales overShort lubricantSales }
   disposals {
-    revision status
+    revision status successorBatchId
     readings { meterId productId productName productColor unitPrice openingReading openingSource closingReading calibration netVolume sales }
   }
 `

@@ -38,6 +38,8 @@ type DisposalRangeAggregation = {
   }>
 }
 
+export const SUBMITTED_READINGS_LOCKED = 'Newer reports depend on these readings. Revoke them first to edit pump readings.'
+
 type MeterHeadRecord = MeterHead & { _id: Types.ObjectId }
 type RevocationActor = { userId: Types.ObjectId; name: string }
 
@@ -49,8 +51,10 @@ export class DisposalsService {
     private readonly fuelSetup: FuelSetupService,
   ) {}
 
-  async getForReport(tenantId: Types.ObjectId, reportId: Types.ObjectId) {
-    return this.batches.findOne({ tenantId, reportId }).lean<DisposalBatchRecord>().exec()
+  async getForReport(tenantId: Types.ObjectId, reportId: Types.ObjectId, session?: ClientSession) {
+    const query = this.batches.findOne({ tenantId, reportId })
+    if (session) query.session(session)
+    return query.lean<DisposalBatchRecord>().exec()
   }
 
   async getForReports(tenantId: Types.ObjectId, reportIds: Types.ObjectId[]) {
@@ -342,6 +346,53 @@ export class DisposalsService {
     const updated = await this.batches.findOneAndUpdate(
       { _id: batch._id, revision: expectedRevision, status: DisposalBatchStatus.DRAFT },
       { $set: { status: DisposalBatchStatus.SUBMITTED, submittedAt }, $inc: { revision: 1 } },
+      { new: true, runValidators: true, session },
+    ).lean<DisposalBatchRecord>().exec()
+    if (!updated) throw new ConflictException('Disposal readings changed. Refresh and try again.')
+    return updated
+  }
+
+  /**
+   * Corrects the closing readings of a submitted batch. Only allowed while no newer report
+   * depends on it, i.e. the batch has no successor and the meter heads still point at it.
+   */
+  async updateSubmittedReadings(
+    tenantId: Types.ObjectId,
+    reportId: Types.ObjectId,
+    expectedRevision: number,
+    inputs: EditableDisposalInput[],
+    session: ClientSession,
+  ): Promise<DisposalBatchRecord> {
+    const batch = await this.batches.findOne({ tenantId, reportId, status: DisposalBatchStatus.SUBMITTED }).session(session).lean<DisposalBatchRecord>().exec()
+    if (!batch) throw new NotFoundException('Disposal readings not found.')
+    if (batch.successorBatchId) throw new ConflictException(SUBMITTED_READINGS_LOCKED)
+    if (batch.revision !== expectedRevision) throw new ConflictException('Disposal readings changed. Refresh and try again.')
+    const byMeter = new Map(inputs.map((input) => [input.meterId.toHexString(), input]))
+    if (byMeter.size !== inputs.length || inputs.length !== batch.readings.length) throw new InvalidInputException('Provide one reading for every configured meter.')
+
+    const readings = batch.readings.map((reading) => {
+      const editable = byMeter.get(reading.meterId.toHexString())
+      if (!editable) throw new InvalidInputException('Provide one reading for every configured meter.')
+      const updated = this.calculateReading(reading, editable)
+      if (!updated.closingReading || !updated.sales) throw new InvalidInputException('Submitted reports need every closing reading.')
+      return updated
+    })
+
+    for (const [index, reading] of readings.entries()) {
+      const previous = batch.readings[index]
+      if (!previous?.closingReading || !reading.closingReading) throw new ConflictException('Submitted disposal readings are incomplete.')
+      const result = await this.heads.updateOne(
+        { tenantId, meterId: reading.meterId, sourceBatchId: batch._id, reading: previous.closingReading },
+        { $set: { reading: reading.closingReading }, $inc: { revision: 1 } },
+        { session },
+      )
+      if (result.modifiedCount !== 1) throw new ConflictException(SUBMITTED_READINGS_LOCKED)
+    }
+
+    const pumpSales = decimal128(sum(readings.map((reading) => reading.sales?.toString() ?? '0')))
+    const updated = await this.batches.findOneAndUpdate(
+      { _id: batch._id, revision: expectedRevision, status: DisposalBatchStatus.SUBMITTED, successorBatchId: { $exists: false } },
+      { $set: { readings, pumpSales, complete: true, blockingIssues: [] }, $inc: { revision: 1 } },
       { new: true, runValidators: true, session },
     ).lean<DisposalBatchRecord>().exec()
     if (!updated) throw new ConflictException('Disposal readings changed. Refresh and try again.')

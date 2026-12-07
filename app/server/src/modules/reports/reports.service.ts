@@ -25,6 +25,7 @@ import {
   ReportTransitionInput,
   SaveReportDraftInput,
   UpdateReportRemarksInput,
+  UpdateSubmittedReportInput,
 } from './reports.schemas'
 import { Report, ReportFinancialEntry, ReportStatus } from './schemas/report.schema'
 
@@ -545,6 +546,91 @@ export class ReportsService {
     return result
   }
 
+  /**
+   * Administrator correction of a submitted report. Financial entries, lubricant sales and remarks
+   * are always editable; pump readings only while no newer report depends on them.
+   */
+  async updateSubmitted(tenantId: Types.ObjectId, actor: ReportActor, input: UpdateSubmittedReportInput): Promise<ReportDetailRecord> {
+    if (actor.role !== UserRole.ADMIN && actor.role !== UserRole.SUPERADMIN) {
+      throw new ForbiddenException('Only administrators can edit submitted reports.')
+    }
+    this.assertUniqueEntryIds(input)
+    const databaseSession = await this.connection.startSession()
+    let result: ReportDetailRecord | undefined
+    try {
+      await databaseSession.withTransaction(async () => {
+        await this.fuelSetup.lockPricePlan(tenantId, databaseSession)
+        const current = await this.reports.findOne({ _id: input.reportId, tenantId, effective: true }).session(databaseSession).lean<ReportRecord>().exec()
+        if (!current) throw new NotFoundException('Report not found.')
+        if (current.status !== ReportStatus.SUBMITTED) throw new ConflictException('Only submitted reports can be edited this way.')
+        if (current.revision !== input.expectedReportRevision) throw new ConflictException('This report changed. Refresh and try again.')
+
+        const incomeEntries = toIncomeEntries(current, input.incomeEntries)
+        const expenseEntries = toEntries(input.expenseEntries)
+        const previousSales = current.lubricantSales ?? []
+        const lubricantSales = await this.inventory.snapshotSales(tenantId, previousSales, input.lubricantSales, databaseSession)
+        await this.stockMovements.adjustReportSales(
+          tenantId,
+          current._id,
+          previousSales,
+          lubricantSales,
+          current.revision,
+          actor,
+          databaseSession,
+        )
+
+        let disposalBatch: DisposalBatchRecord | undefined
+        if (input.disposalReadings) {
+          disposalBatch = await this.disposals.updateSubmittedReadings(
+            tenantId,
+            current._id,
+            input.expectedDisposalRevision,
+            input.disposalReadings,
+            databaseSession,
+          )
+        } else if (current.disposalBatchId) {
+          disposalBatch = await this.disposals.getForReport(tenantId, current._id, databaseSession) ?? undefined
+        }
+
+        const income = sum(incomeEntries.map((entry) => entry.amount.toString()))
+        const expenses = sum(expenseEntries.map((entry) => entry.amount.toString()))
+        const cashFuelSales = income.plus(expenses)
+        const lubricantSalesTotal = sum(lubricantSales.map((sale) => sale.amount.toString()))
+        const pumpSalesValue = disposalBatch?.pumpSales ?? current.totals.pumpSales
+        const pumpSales = pumpSalesValue ? decimal(pumpSalesValue) : undefined
+        const updated = await this.reports.findOneAndUpdate(
+          { _id: current._id, tenantId, effective: true, status: ReportStatus.SUBMITTED, revision: input.expectedReportRevision },
+          {
+            $set: {
+              incomeEntries,
+              expenseEntries,
+              lubricantSales,
+              remarks: input.remarks,
+              totals: {
+                income: decimal128(income),
+                expenses: decimal128(expenses),
+                cashFuelSales: decimal128(cashFuelSales),
+                lubricantSales: decimal128(lubricantSalesTotal),
+                ...(pumpSales ? { pumpSales: decimal128(pumpSales), overShort: decimal128(cashFuelSales.minus(pumpSales)) } : {}),
+              },
+              lastEditedAt: new Date(),
+              lastEditedById: actor.userId,
+              lastEditedByName: actor.name,
+            },
+            $inc: { revision: 1 },
+          },
+          { new: true, runValidators: true, session: databaseSession },
+        ).lean<ReportRecord>().exec()
+        if (!updated) throw new ConflictException('This report changed. Refresh and try again.')
+        result = { report: updated, disposals: disposalBatch }
+      })
+    } finally {
+      await databaseSession.endSession()
+    }
+    if (!result) throw new ConflictException('Unable to update this report.')
+    return result
+  }
+
   async updateRemarks(tenantId: Types.ObjectId, actor: ReportActor, input: UpdateReportRemarksInput): Promise<ReportDetailRecord> {
     const current = await this.reports.findOne({ _id: input.reportId, tenantId }).lean<ReportRecord>().exec()
     if (!current) throw new NotFoundException('Report not found.')
@@ -699,7 +785,7 @@ export class ReportsService {
     }
   }
 
-  private assertUniqueEntryIds(input: SaveReportDraftInput) {
+  private assertUniqueEntryIds(input: Pick<SaveReportDraftInput, 'incomeEntries' | 'expenseEntries' | 'lubricantSales'>) {
     const ids = [...input.incomeEntries, ...input.expenseEntries].map((entry) => entry.id)
     if (new Set(ids).size !== ids.length) throw new InvalidInputException('Financial entry identifiers must be unique.')
     const lubricantIds = (input.lubricantSales ?? []).map((sale) => sale.id)

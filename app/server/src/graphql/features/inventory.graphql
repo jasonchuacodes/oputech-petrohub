@@ -102,4 +102,4 @@ type StockMovement {
 
 enum InventoryProductStatus { active inactive }
 enum ManualStockMovementType { stock_in stock_out }
-enum StockMovementType { opening stock_in stock_out report_sale report_reversal reconcile_count }
+enum StockMovementType { opening stock_in stock_out report_sale report_reversal report_adjustment reconcile_count }

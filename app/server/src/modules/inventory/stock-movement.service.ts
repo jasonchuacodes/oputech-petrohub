@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common'
+import Decimal from 'decimal.js'
 import { InjectConnection, InjectModel } from '@nestjs/mongoose'
 import { ClientSession, Connection, FilterQuery, Model, Types } from 'mongoose'
 import { z } from 'zod'
@@ -170,6 +171,51 @@ export class StockMovementService {
         reportId,
         reason: 'Lubricant sale from submitted report',
         idempotencyKey: `report-sale:${reportId.toHexString()}:${sale.productId.toHexString()}`,
+        session,
+      })
+    }
+  }
+
+  /**
+   * Records only the per-product difference between a submitted report's previous and edited
+   * lubricant sales. Products newly added by the edit get the regular report-sale movement so a
+   * later revocation can reverse them like any other submitted sale.
+   */
+  async adjustReportSales(
+    tenantId: Types.ObjectId,
+    reportId: Types.ObjectId,
+    previous: ReportInventorySale[],
+    next: ReportInventorySale[],
+    revision: number,
+    actor: InventoryActor,
+    session: ClientSession,
+  ) {
+    const quantities = (sales: ReportInventorySale[]) => {
+      const totals = new Map<string, Decimal>()
+      for (const sale of sales) {
+        const key = sale.productId.toHexString()
+        totals.set(key, (totals.get(key) ?? new Decimal(0)).plus(decimal(sale.quantity)))
+      }
+      return totals
+    }
+    const before = quantities(previous)
+    const after = quantities(next)
+    const productIds = [...new Set([...before.keys(), ...after.keys()])].sort()
+    for (const productId of productIds) {
+      const soldDelta = (after.get(productId) ?? new Decimal(0)).minus(before.get(productId) ?? new Decimal(0))
+      if (soldDelta.isZero()) continue
+      const saleKey = `report-sale:${reportId.toHexString()}:${productId}`
+      const original = await this.movements.findOne({ tenantId, idempotencyKey: saleKey }).session(session).lean<StockMovementRecord>().exec()
+      await this.recordDelta({
+        tenantId,
+        productId: new Types.ObjectId(productId),
+        type: original ? StockMovementType.REPORT_ADJUSTMENT : StockMovementType.REPORT_SALE,
+        quantityChange: soldDelta.negated().toFixed(),
+        actor,
+        reportId,
+        originalMovementId: original?._id,
+        reason: original ? 'Lubricant sale adjusted on submitted report edit' : 'Lubricant sale from submitted report',
+        idempotencyKey: original ? `report-adjust:${reportId.toHexString()}:${revision}:${productId}` : saleKey,
         session,
       })
     }
