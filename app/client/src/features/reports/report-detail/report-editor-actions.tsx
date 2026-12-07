@@ -1,6 +1,7 @@
 'use client';
 
 import { CheckCircle2, FileCog, LoaderCircle, Save, Trash2, Undo2 } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { Button } from '~/components/ui/button';
 import { ConfirmationDialog } from '~/components/ui/confirmation-dialog';
 import { Input } from '~/components/ui/input';
@@ -8,6 +9,19 @@ import { Sheet } from '~/components/ui/sheet';
 import { formatBusinessDate, formatShiftTime } from '../create-report-sheet';
 import { SummaryCard } from './report-details';
 import { useReportEditor } from './report-editor-context';
+
+/**
+ * Sticky action bar spanning the full page width; its content lines up with the report column.
+ */
+function FooterBar({ children }: { children: ReactNode }) {
+  return (
+    <footer className="sticky bottom-0 z-20 w-full shrink-0 bg-background shadow-[0_-6px_16px_rgba(16,16,16,0.08)]">
+      <div className="mx-auto w-full px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:max-w-4xl md:px-6 wide:max-w-7xl wide:text-sm">
+        <div className="flex flex-wrap gap-3 wide:max-w-2xl">{children}</div>
+      </div>
+    </footer>
+  );
+}
 
 export function ReportEditorFooter() {
   const {
@@ -28,7 +42,7 @@ export function ReportEditorFooter() {
 
   if (editingSubmitted) {
     return (
-      <footer className="sticky bottom-0 z-20 -mx-5 mt-auto flex shrink-0 flex-wrap gap-3 bg-background px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[0_-6px_16px_rgba(16,16,16,0.08)] md:-mx-6 md:px-6">
+      <FooterBar>
         <Button
           type="button"
           size="lg"
@@ -57,12 +71,12 @@ export function ReportEditorFooter() {
         <span role="status" aria-live="polite" className="sr-only">
           {saveChangesPending ? 'Saving report changes' : ''}
         </span>
-      </footer>
+      </FooterBar>
     );
   }
 
   return (
-    <footer className="sticky bottom-0 z-20 -mx-5 mt-auto flex shrink-0 flex-wrap gap-3 bg-background px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[0_-6px_16px_rgba(16,16,16,0.08)] md:-mx-6 md:px-6">
+    <FooterBar>
       <Button
         type="button"
         size="lg"
@@ -80,7 +94,7 @@ export function ReportEditorFooter() {
       <span role="status" aria-live="polite" className="sr-only">
         {saveReportPending ? 'Saving draft' : ''}
       </span>
-    </footer>
+    </FooterBar>
   );
 }
 

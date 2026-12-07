@@ -59,7 +59,16 @@ function TenantReportsPage({ access }: { access: TenantAccess }) {
       heading: 'Date',
       width: 150,
       cell: (report) => (
-        <span className="font-medium text-text-heading">{report.businessDate}</span>
+        <button
+          type="button"
+          aria-label={`View ${report.businessDate} ${report.shiftName} report`}
+          className="rounded-sm font-medium text-text-heading underline-offset-4 outline-none hover:text-primary hover:underline focus-visible:ring-3 focus-visible:ring-ring/30"
+          onFocus={() => prefetchReport(report.id)}
+          onPointerEnter={() => prefetchReport(report.id)}
+          onClick={() => router.push(`/report/${report.id}`)}
+        >
+          {report.businessDate}
+        </button>
       ),
     },
     {

@@ -51,62 +51,64 @@ function ReportEditorLayout() {
     useReportEditor();
 
   return (
-    <form
-      className="mx-auto flex min-h-full w-full flex-col px-5 py-5 md:max-w-4xl md:p-6 wide:max-w-7xl wide:text-sm"
-      onSubmit={(event) => event.preventDefault()}
-    >
-      <PageHeader
-        title="Shift report"
-        description={
-          <>
-            Review the report details for:
-            <span className="mt-1 block font-medium text-status-warning">
-              {report.shiftName} · {formatBusinessDate(report.businessDate)} · {formatShiftTime(report.interval)}.
-            </span>
-          </>
-        }
-        backHref="/report"
-        backLabel="Back to reports"
-        action={
-          canDelete ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label="Report actions"
-              title="Report actions"
-              disabled={pending}
-              onClick={reportActions.onOpen}
-            >
-              <MoreVertical aria-hidden="true" className="size-5" />
-            </Button>
-          ) : undefined
-        }
-      />
+    <div className="flex min-h-full w-full flex-col">
+      <form
+        className="mx-auto flex w-full flex-1 flex-col px-5 pt-5 pb-8 md:max-w-4xl md:px-6 md:pt-6 wide:max-w-7xl wide:text-sm"
+        onSubmit={(event) => event.preventDefault()}
+      >
+        <PageHeader
+          title="Shift report"
+          description={
+            <>
+              Review the report details for:
+              <span className="mt-1 block font-medium text-status-warning">
+                {report.shiftName} · {formatBusinessDate(report.businessDate)} · {formatShiftTime(report.interval)}.
+              </span>
+            </>
+          }
+          backHref="/report"
+          backLabel="Back to reports"
+          action={
+            canDelete ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label="Report actions"
+                title="Report actions"
+                disabled={pending}
+                onClick={reportActions.onOpen}
+              >
+                <MoreVertical aria-hidden="true" className="size-5" />
+              </Button>
+            ) : undefined
+          }
+        />
 
-      <ReportNotices />
+        <ReportNotices />
 
-      <SectionTabs
-        ariaLabel="Report sections"
-        tabs={reportTabs}
-        value={tab}
-        onValueChange={setTab}
-        className="mt-5"
-      />
+        <SectionTabs
+          ariaLabel="Report sections"
+          tabs={reportTabs}
+          value={tab}
+          onValueChange={setTab}
+          className="mt-5"
+        />
 
-      <div className="flex w-full flex-1 flex-col wide:max-w-2xl wide:self-start">
-        {tab === 'detail' ? <ReportDetailsPanel /> : tab === 'lubricants' ? <ReportLubricantsPanel /> : <ReportDisposalsPanel />}
+        <div className="flex w-full flex-1 flex-col wide:max-w-2xl wide:self-start">
+          {tab === 'detail' ? <ReportDetailsPanel /> : tab === 'lubricants' ? <ReportLubricantsPanel /> : <ReportDisposalsPanel />}
 
-        {actionError && (
-          <p role="alert" className="mt-4 text-sm text-destructive">
-            {actionError}
-          </p>
-        )}
-      </div>
+          {actionError && (
+            <p role="alert" className="mt-4 text-sm text-destructive">
+              {actionError}
+            </p>
+          )}
+        </div>
+        <ReportEditorDialogs />
+        {lubricantSaleEditor.open && <LubricantSaleSheet />}
+      </form>
       <ReportEditorFooter />
-      <ReportEditorDialogs />
-      {lubricantSaleEditor.open && <LubricantSaleSheet />}
-    </form>
+    </div>
   );
 }
 
