@@ -31,6 +31,7 @@ input ReportsInput {
   startDate: String
   endDate: String
   submittedOnly: Boolean = false
+  statuses: [ReportStatus!]
   offset: Int = 0
   limit: Int = 20
 }

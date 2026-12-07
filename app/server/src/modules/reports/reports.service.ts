@@ -375,7 +375,9 @@ export class ReportsService {
         : {}),
       ...(input.submittedOnly
         ? { status: ReportStatus.SUBMITTED, effective: { $ne: false } }
-        : {}),
+        : input.statuses?.length
+          ? { status: { $in: [...new Set(input.statuses)] } }
+          : {}),
     }
     const [items, totalCount] = await Promise.all([
       this.reports.find(filter).sort({ businessDate: -1, createdAt: -1, _id: -1 }).skip(input.offset).limit(input.limit).lean<ReportRecord[]>().exec(),

@@ -31,6 +31,7 @@ export const reportsInputSchema = z
     startDate: businessDateSchema.nullish(),
     endDate: businessDateSchema.nullish(),
     submittedOnly: z.boolean().default(false),
+    statuses: z.array(z.enum(['draft', 'submitted', 'revoked'])).min(1).max(3).nullish(),
     offset: z.number().int().min(0).default(0),
     limit: z.number().int().min(1).max(100).default(20),
   })

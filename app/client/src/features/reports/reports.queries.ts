@@ -21,6 +21,7 @@ import {
   type ReportFieldsFragment,
   type ReportDetailFieldsFragment,
   type ReportsInput,
+  type ReportStatus,
   type ReportTransitionInput,
   type SaveReportDraftInput,
   type UpdateReportRemarksInput,
@@ -46,13 +47,18 @@ export const reportKeys = {
     [...reportKeys.financialSummaries(tenantId), input] as const,
 }
 
+export const reportStatuses = ['draft', 'submitted', 'revoked'] as const satisfies readonly ReportStatus[]
+export const defaultReportStatuses: readonly ReportStatus[] = ['draft', 'submitted']
+
 export function reportsPageInput(
   range: { startDate: string; endDate: string },
   administrator: boolean,
+  statuses: readonly ReportStatus[] = defaultReportStatuses,
 ): ReportsInput {
   return {
     startDate: administrator ? range.startDate : undefined,
     endDate: administrator ? range.endDate : undefined,
+    statuses: [...statuses],
     offset: 0,
     limit: 100,
   }

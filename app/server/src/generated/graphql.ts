@@ -895,6 +895,7 @@ export type ReportsInput = {
   limit?: InputMaybe<Scalars['Int']['input']>;
   offset?: InputMaybe<Scalars['Int']['input']>;
   startDate?: InputMaybe<Scalars['String']['input']>;
+  statuses?: InputMaybe<Array<ReportStatus>>;
   submittedOnly?: InputMaybe<Scalars['Boolean']['input']>;
 };
 

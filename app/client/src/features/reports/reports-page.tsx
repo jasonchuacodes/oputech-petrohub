@@ -2,8 +2,8 @@
 
 import { ChevronRight, Eye, MoreVertical, Plus, Trash2 } from 'lucide-react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { Suspense, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '~/components/ui/button';
 import { ConfirmationDialog } from '~/components/ui/confirmation-dialog';
@@ -17,8 +17,9 @@ import {
 } from '~/components/ui/dropdown-menu';
 import { Input } from '~/components/ui/input';
 import { PageHeader } from '~/components/ui/page-header';
+import { SheetMultiSelect, type SheetMultiSelectOption } from '~/components/ui/sheet-multi-select';
 import { Spinner } from '~/components/ui/spinner';
-import type { ReportsQuery } from '~/generated/graphql';
+import type { ReportStatus, ReportsQuery } from '~/generated/graphql';
 import { cn } from '~/utils/cn';
 import { formatShiftTime } from '~/utils/time';
 import { useSessionQuery } from '../auth/auth.queries';
@@ -29,6 +30,8 @@ import { CreateReportSheet } from './create-report-sheet';
 import { currentReportMonth } from './report-date-range';
 import { formatMoney } from './report-detail/utils';
 import {
+  defaultReportStatuses,
+  reportStatuses,
   useDeleteReportMutation,
   useReportQuery,
   useReportsQuery,
@@ -37,20 +40,54 @@ import {
 
 type ReportListItem = ReportsQuery['reports']['items'][number];
 
+const statusOptions: readonly SheetMultiSelectOption<ReportStatus>[] = [
+  { value: 'draft', label: 'Draft' },
+  { value: 'submitted', label: 'Submitted' },
+  { value: 'revoked', label: 'Revoked' },
+];
+
+export function statusesFromParam(param: string | null): ReportStatus[] {
+  const selected = new Set(param?.split(',') ?? []);
+  const statuses = reportStatuses.filter((status) => selected.has(status));
+  return statuses.length ? statuses : [...defaultReportStatuses];
+}
+
+function isDefaultStatuses(statuses: readonly ReportStatus[]) {
+  return (
+    statuses.length === defaultReportStatuses.length &&
+    defaultReportStatuses.every((status) => statuses.includes(status))
+  );
+}
+
 export function ReportsPage() {
   const access = useActiveTenant();
-  return <TenantReportsPage key={access.tenant.id} access={access} />;
+  return (
+    <Suspense>
+      <TenantReportsPage key={access.tenant.id} access={access} />
+    </Suspense>
+  );
 }
 
 function TenantReportsPage({ access }: { access: TenantAccess }) {
   const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const statusParam = searchParams.get('status');
+  const statuses = useMemo(() => statusesFromParam(statusParam), [statusParam]);
+  const changeStatuses = (next: ReportStatus[]) => {
+    const params = new URLSearchParams(searchParams.toString());
+    if (isDefaultStatuses(next)) params.delete('status');
+    else params.set('status', next.join(','));
+    const query = params.toString();
+    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+  };
   const session = useSessionQuery();
   const administrator = access.role === 'admin' || access.role === 'superadmin';
   const [range, setRange] = useState(() => currentReportMonth(access.tenant.timezone));
   const [creating, setCreating] = useState(false);
   const [deletingReportId, setDeletingReportId] = useState<string>();
   const prefetchReport = useReportDetailPrefetch(access.tenant.id);
-  const reports = useReportsQuery(access.tenant.id, reportsPageInput(range, administrator));
+  const reports = useReportsQuery(access.tenant.id, reportsPageInput(range, administrator, statuses));
   const items = reports.data?.items ?? [];
   const userId = session.data?.user.id;
   const columns: DataTableColumn<ReportListItem>[] = [
@@ -131,11 +168,18 @@ function TenantReportsPage({ access }: { access: TenantAccess }) {
         }
       />
       <div className="flex flex-col gap-2">
-        {administrator && (
-          <section
-            aria-label="Report date range"
-            className="flex min-h-12 items-center justify-end"
-          >
+        <section
+          aria-label="Report filters"
+          className="flex min-h-12 flex-wrap items-center justify-between gap-x-4"
+        >
+          <SheetMultiSelect
+            label="Status"
+            title="Filter reports by status"
+            options={statusOptions}
+            value={statuses}
+            onValueChange={changeStatuses}
+          />
+          {administrator && (
             <DateRangePicker
               startDate={range.startDate}
               endDate={range.endDate}
@@ -143,8 +187,8 @@ function TenantReportsPage({ access }: { access: TenantAccess }) {
               disabled={reports.isFetching}
               onApply={(startDate, endDate) => setRange({ startDate, endDate })}
             />
-          </section>
-        )}
+          )}
+        </section>
 
         {reports.isPending && (
           <div className="flex min-h-40 items-center justify-center rounded-md bg-card shadow-card">
@@ -202,9 +246,13 @@ function TenantReportsPage({ access }: { access: TenantAccess }) {
         )}
         {reports.data && items.length === 0 && (
           <p className="rounded-md bg-card p-5 text-center text-sm text-text-secondary shadow-card">
-            {administrator
-              ? 'No reports found in this date range.'
-              : 'No reports have been created.'}
+            {statuses.length < reportStatuses.length
+              ? administrator
+                ? 'No reports match the selected statuses in this date range.'
+                : 'No reports match the selected statuses.'
+              : administrator
+                ? 'No reports found in this date range.'
+                : 'No reports have been created.'}
           </p>
         )}
       </div>

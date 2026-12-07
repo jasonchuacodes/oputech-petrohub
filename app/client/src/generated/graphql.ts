@@ -245,6 +245,7 @@ export type ReportsInput = {
   limit?: number | null | undefined;
   offset?: number | null | undefined;
   startDate?: string | null | undefined;
+  statuses?: Array<ReportStatus> | null | undefined;
   submittedOnly?: boolean | null | undefined;
 };
 
