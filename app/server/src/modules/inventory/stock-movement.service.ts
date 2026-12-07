@@ -176,11 +176,6 @@ export class StockMovementService {
     }
   }
 
-  /**
-   * Records only the per-product difference between a submitted report's previous and edited
-   * lubricant sales. Products newly added by the edit get the regular report-sale movement so a
-   * later revocation can reverse them like any other submitted sale.
-   */
   async adjustReportSales(
     tenantId: Types.ObjectId,
     reportId: Types.ObjectId,

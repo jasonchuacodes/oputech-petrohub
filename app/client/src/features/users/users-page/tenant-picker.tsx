@@ -16,7 +16,6 @@ const wideMediaQuery = '(min-width: 75rem)'
 
 export type TenantOption = { id: string; name: string }
 
-/** "+" button that picks one tenant: dropdown on wide screens, nested sheet on narrow ones. */
 export function TenantPicker({
   options,
   disabled,

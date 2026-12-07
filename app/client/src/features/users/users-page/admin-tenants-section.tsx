@@ -6,7 +6,6 @@ import { useTenantsQuery } from '~/features/tenants/tenants.queries'
 import { useAdminTenantAccessQuery } from '../users.queries'
 import { TenantPicker, type TenantOption } from './tenant-picker'
 
-/** Read-only pills of an administrator's current tenants (superadmin view). */
 export function AdminTenantsReadOnly({ userId }: { userId: string }) {
   const access = useAdminTenantAccessQuery(userId, true)
   if (access.isPending) return <Spinner className="size-4" />
@@ -17,10 +16,6 @@ export function AdminTenantsReadOnly({ userId }: { userId: string }) {
   return <TenantPills options={options} value={options.map((option) => option.id)} readOnly />
 }
 
-/**
- * Controlled tenant pills for forms. Changes are only saved with the parent form.
- * `knownTenants` supplies names for assigned tenants missing from the tenant list (e.g. suspended).
- */
 export function AdminTenantsField({
   value,
   onChange,
@@ -124,7 +119,6 @@ export function addTenant(value: readonly string[], tenantId: string): string[] 
   return value.includes(tenantId) ? [...value] : [...value, tenantId]
 }
 
-/** Removes a tenant but never empties the list: an admin needs at least one tenant. */
 export function removeTenant(value: readonly string[], tenantId: string): string[] {
   if (value.length <= 1) return [...value]
   return value.filter((id) => id !== tenantId)

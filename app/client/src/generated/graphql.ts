@@ -80,7 +80,6 @@ export type CreateTenantInput = {
 export type CreateUserInput = {
   password: string;
   role?: UserRole | null | undefined;
-  /** Superadmin only, for administrators. Defaults to the active tenant. */
   tenantIds?: Array<string> | null | undefined;
   username: string;
 };
@@ -405,7 +404,6 @@ export type UpdateUserInput = {
   philhealth?: string | null | undefined;
   role: UserRole;
   sss?: string | null | undefined;
-  /** Superadmin only, for administrators: replaces tenant assignments in the same save. */
   tenantIds?: Array<string> | null | undefined;
   tin?: string | null | undefined;
   userId: string;

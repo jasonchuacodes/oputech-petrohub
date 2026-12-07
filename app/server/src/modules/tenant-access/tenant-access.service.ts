@@ -66,7 +66,6 @@ export class TenantAccessService {
       .map((record) => record.tenantId)
   }
 
-  /** Current access records for a tenant, keyed by user id hex. */
   async currentByUser(
     tenantId: Types.ObjectId,
     userIds?: Types.ObjectId[],
@@ -80,7 +79,6 @@ export class TenantAccessService {
     return new Map(records.map((record) => [record.userId.toHexString(), record]))
   }
 
-  /** Users with a current access record (active or deactivated) for the tenant. */
   async assignedUserIds(tenantId: Types.ObjectId, session?: ClientSession): Promise<Types.ObjectId[]> {
     const ids = await this.access
       .distinct('userId', { tenantId, isCurrent: true })
@@ -89,10 +87,6 @@ export class TenantAccessService {
     return ids as Types.ObjectId[]
   }
 
-  /**
-   * User filter scoped to a tenant by access availability. Inactive covers users whose
-   * tenant access deactivation is due, plus globally disabled users assigned to the tenant.
-   */
   async userFilter(
     tenantId: Types.ObjectId,
     availability: TenantUserAvailability,
@@ -118,7 +112,6 @@ export class TenantAccessService {
     }
   }
 
-  /** Earliest scheduled (future) deactivation for the tenant. */
   async nextTransitionAt(tenantId: Types.ObjectId, asOf = new Date()): Promise<Date | null> {
     const next = await this.access
       .findOne({ tenantId, isCurrent: true, 'deactivation.effectiveAt': { $gt: asOf } })
@@ -129,10 +122,6 @@ export class TenantAccessService {
     return next?.deactivation?.effectiveAt ?? null
   }
 
-  /**
-   * Grants access. Idempotent for an already-active grant; a deactivated (or scheduled)
-   * record is superseded by a fresh one so its history is kept.
-   */
   async grant(input: GrantTenantAccessInput, session?: ClientSession): Promise<TenantAccessRecord> {
     const current = await this.findCurrent(input.userId, input.tenantId, session)
     if (current && !current.deactivation) return current
@@ -160,7 +149,6 @@ export class TenantAccessService {
     return created.toObject<TenantAccessRecord>()
   }
 
-  /** Records a deactivation on the current, not-yet-deactivated access. Returns null on conflict. */
   async deactivate(
     userId: Types.ObjectId,
     tenantId: Types.ObjectId,
@@ -177,10 +165,6 @@ export class TenantAccessService {
       .exec()
   }
 
-  /**
-   * Immediate revoke: deactivates the current access now, replacing a deactivation that is
-   * only scheduled for the future. Returns null if access is already inactive.
-   */
   async deactivateNow(
     userId: Types.ObjectId,
     tenantId: Types.ObjectId,

@@ -126,7 +126,6 @@ export type CreateTenantInput = {
 export type CreateUserInput = {
   password: Scalars['String']['input'];
   role?: InputMaybe<UserRole>;
-  /** Superadmin only, for administrators. Defaults to the active tenant. */
   tenantIds?: InputMaybe<Array<Scalars['ObjectId']['input']>>;
   username: Scalars['String']['input'];
 };
@@ -1176,7 +1175,6 @@ export type UpdateUserInput = {
   philhealth?: InputMaybe<Scalars['String']['input']>;
   role: UserRole;
   sss?: InputMaybe<Scalars['String']['input']>;
-  /** Superadmin only, for administrators: replaces tenant assignments in the same save. */
   tenantIds?: InputMaybe<Array<Scalars['ObjectId']['input']>>;
   tin?: InputMaybe<Scalars['String']['input']>;
   userId: Scalars['ObjectId']['input'];

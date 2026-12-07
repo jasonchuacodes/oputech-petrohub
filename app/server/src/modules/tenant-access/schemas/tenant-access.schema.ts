@@ -31,11 +31,6 @@ export class TenantAccessDeactivation {
 
 export const TenantAccessDeactivationSchema = SchemaFactory.createForClass(TenantAccessDeactivation)
 
-/**
- * Grants a non-superadmin user access to a tenant. One record per access period:
- * re-granting after a deactivation supersedes the previous record (isCurrent: false)
- * so deactivation history is preserved.
- */
 @Schema({ collection: 'tenantAccess', timestamps: true })
 export class TenantAccess {
   @Prop({ required: true, type: Types.ObjectId })

@@ -48,7 +48,6 @@ export type AuthenticatedUser = Pick<
   id: Types.ObjectId
   fullName: string
   accountHolderId?: Types.ObjectId
-  /** Tenants the user currently has active access to (empty for superadmins). */
   tenantIds: Types.ObjectId[]
 }
 
@@ -162,7 +161,6 @@ export class UsersService {
     return (await this.users.exists({ username: username.trim().toLowerCase() })) !== null
   }
 
-  /** Creates the user and its tenant access records atomically. */
   async create(input: PersistUserInput): Promise<UserDocument> {
     const tenantIds = input.tenantIds ?? []
     if (input.role === UserRole.SUPERADMIN && tenantIds.length > 0) {
@@ -557,7 +555,6 @@ export class UsersService {
     )
   }
 
-  /** Lists an admin's current tenant assignments. Superadmin only. */
   async listAdminTenantAccess(
     actor: UserManagementActor,
     input: AdminTenantAccessInput,
@@ -567,7 +564,6 @@ export class UsersService {
     return this.toAdminTenantAccess(admin._id)
   }
 
-  /** Grants an admin access to another tenant under the same account. Superadmin only. */
   async assignAdminToTenant(
     actor: UserManagementActor,
     input: AdminTenantAccessInput & { tenantId: Types.ObjectId },
@@ -582,7 +578,6 @@ export class UsersService {
     return this.toAdminTenantAccess(admin._id)
   }
 
-  /** Revokes an admin's access to a tenant immediately. Superadmin only. */
   async revokeAdminFromTenant(
     actor: UserManagementActor,
     input: AdminTenantAccessInput & { tenantId: Types.ObjectId },
@@ -610,10 +605,6 @@ export class UsersService {
     return this.toAdminTenantAccess(admin._id)
   }
 
-  /**
-   * Replaces an admin's tenant assignments with the given set in one transaction:
-   * grants added tenants first, then revokes removed ones. Superadmin only.
-   */
   async setAdminTenants(
     actor: UserManagementActor,
     input: AdminTenantAccessInput & { tenantIds: Types.ObjectId[] },
@@ -627,11 +618,6 @@ export class UsersService {
     return this.toAdminTenantAccess(admin._id)
   }
 
-  /**
-   * Dedupes and checks that every tenant belongs to the actor's account. Suspended tenants are
-   * allowed so re-saving an admin assigned to one doesn't fail; tenant access checks still
-   * require an active tenant.
-   */
   private async validateAdminTenants(
     actor: UserManagementActor,
     requested: Types.ObjectId[],
@@ -647,7 +633,6 @@ export class UsersService {
     return tenantIds
   }
 
-  /** Grants added tenants first, then revokes removed ones, inside the caller's transaction. */
   private async applyAdminTenants(
     actor: UserManagementActor,
     adminId: Types.ObjectId,
@@ -700,7 +685,6 @@ export class UsersService {
     )
   }
 
-  /** Immediate revoke: records a deactivation, closes attendance, moves the current tenant. */
   private async revokeAdminTenant(
     actor: UserManagementActor,
     adminId: Types.ObjectId,
@@ -729,7 +713,6 @@ export class UsersService {
     await this.moveCurrentTenantAway(adminId, tenant._id, session)
   }
 
-  /** Builds the authenticated user view from the user and their active tenant access. */
   toAuthenticatedUser(user: UserDocument, activeTenantIds: Types.ObjectId[]): AuthenticatedUser {
     const currentTenantId = user.role === UserRole.SUPERADMIN
       ? user.currentTenantId
@@ -824,7 +807,6 @@ export class UsersService {
       }))
   }
 
-  /** Points currentTenantId at another active tenant when it referenced the given one. */
   private async moveCurrentTenantAway(
     userId: Types.ObjectId,
     tenantId: Types.ObjectId,
@@ -843,7 +825,6 @@ export class UsersService {
     )
   }
 
-  /** Admins never see or manage other admins; only superadmins do. */
   private visibleRoles(actor: UserManagementActor): FilterQuery<User>['role'] {
     return actor.role === UserRole.SUPERADMIN
       ? { $in: [UserRole.ADMIN, UserRole.MEMBER] }

@@ -85,7 +85,6 @@ function isAuthenticationError(error: unknown): boolean {
 
 const tenantAccessLostListeners = new Set<(tenantId: string) => void>()
 
-/** Notified when a tenant-scoped request fails because access to that tenant was revoked. */
 export function onTenantAccessLost(listener: (tenantId: string) => void): () => void {
   tenantAccessLostListeners.add(listener)
   return () => {

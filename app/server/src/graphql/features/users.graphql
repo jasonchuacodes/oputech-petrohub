@@ -51,7 +51,6 @@ input CreateUserInput {
   username: String!
   password: String!
   role: UserRole = member
-  "Superadmin only, for administrators. Defaults to the active tenant."
   tenantIds: [ObjectId!]
 }
 
@@ -78,7 +77,6 @@ input UpdateUserInput {
   tin: String
   birthday: String
   address: String
-  "Superadmin only, for administrators: replaces tenant assignments in the same save."
   tenantIds: [ObjectId!]
 }
 
