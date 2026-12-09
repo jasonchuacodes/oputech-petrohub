@@ -251,12 +251,12 @@ export function CreateReportSheet({ onClose, onOpenReport }: CreateReportSheetPr
                   onValueChange={setAssigneeIds}
                 />
                 <p className="mt-1 text-xs text-text-tertiary">
-                  Required before submission. You can add or change assignees later.
+                  Required before submission — editable later.
                 </p>
               </div>
               <p className="mt-3 flex gap-2 text-sm text-text-secondary">
                 <CircleAlert aria-hidden="true" className="mt-0.5 size-4" />
-                Reports are visible to users in this tenant.
+                Visible to everyone in this tenant.
               </p>
             </>
           )}

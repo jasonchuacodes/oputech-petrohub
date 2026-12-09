@@ -140,7 +140,7 @@ export function PumpMeterSheet({ tenantId, products, meter, onClose }: PumpMeter
                   aria-invalid={Boolean(form.formState.errors.initialReading)}
                   {...form.register('initialReading')}
                 />
-                <span className="text-xs text-text-tertiary">This becomes the opening reading of the first report using this meter.</span>
+                <span className="text-xs text-text-tertiary">Opening reading for the first report using this meter.</span>
                 {form.formState.errors.initialReading?.message && (
                   <p className="text-sm text-destructive">{form.formState.errors.initialReading.message}</p>
                 )}
@@ -157,7 +157,7 @@ export function PumpMeterSheet({ tenantId, products, meter, onClose }: PumpMeter
                   aria-invalid={Boolean(form.formState.errors.currentReading)}
                   {...form.register('currentReading')}
                 />
-                <span className="text-xs text-text-tertiary">Used as the opening reading for reports created after this change. Existing reports keep their saved reading.</span>
+                <span className="text-xs text-text-tertiary">Opening reading for new reports. Existing reports keep theirs.</span>
                 {form.formState.errors.currentReading?.message && (
                   <p className="text-sm text-destructive">{form.formState.errors.currentReading.message}</p>
                 )}

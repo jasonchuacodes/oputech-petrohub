@@ -109,7 +109,7 @@ export function FuelDeliveryHistory({
 
         {editor && <FuelDeliverySheet key={editor.id} tenantId={tenantId} timezone={timezone} products={products} tanks={tanks} delivery={editor} onClose={() => setEditor(undefined)} />}
         <ConfirmationDialog open={Boolean(deleting)} title="Delete fuel delivery?" description={deleting ? formatDate(deleting.deliveryDate) : undefined} icon={Trash2} variant="danger" confirmText="Delete" loading={deleteDelivery.isPending} onClose={() => setDeleting(undefined)} onConfirm={() => void remove()}>
-          <p className="text-sm text-text-secondary">This removes the delivery from history and recalculates current tank readings from the remaining records. The deletion remains auditable.</p>
+          <p className="text-sm text-text-secondary">Removes the delivery and recalculates tank readings. Deletion stays auditable.</p>
         </ConfirmationDialog>
     </section>
   )

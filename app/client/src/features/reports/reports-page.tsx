@@ -368,7 +368,7 @@ function ReportDeleteDialog({
     <ConfirmationDialog
       open
       title="Delete report?"
-      description="The report will be marked revoked. Submitted pump readings and lubricant stock movements will be rolled back."
+      description="Marks the report revoked and rolls back pump readings and lubricant stock."
       icon={Trash2}
       variant="danger"
       confirmText="Delete report"
@@ -383,12 +383,11 @@ function ReportDeleteDialog({
         </div>
       ) : report.isError ? (
         <div className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">
-          Unable to verify this report. Close this dialog and try again.
+          Couldn't verify this report. Close and retry.
         </div>
       ) : !canDelete ? (
         <div className="rounded-md bg-muted p-3 text-sm text-text-secondary">
-          This report cannot be deleted because it is revoked, legacy, or has a later report that
-          depends on it.
+          Can't delete — this report is revoked, legacy, or a later report depends on it.
         </div>
       ) : (
         <label className="flex flex-col gap-1.5">

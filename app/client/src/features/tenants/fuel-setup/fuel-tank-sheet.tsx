@@ -108,7 +108,7 @@ export function FuelTankSheet({
                   aria-invalid={Boolean(form.formState.errors.currentReading)}
                   {...form.register('currentReading')}
                 />
-                <span className="text-xs text-text-tertiary">Changing this value creates a manual override in tank reading history.</span>
+                <span className="text-xs text-text-tertiary">Creates a manual override in tank history.</span>
                 {form.formState.errors.currentReading?.message && <p className="text-sm text-destructive">{form.formState.errors.currentReading.message}</p>}
               </label>
             )}
