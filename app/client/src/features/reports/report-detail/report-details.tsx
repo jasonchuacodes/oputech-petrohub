@@ -388,16 +388,6 @@ export function SummaryCard({ compact = false }: { compact?: boolean }) {
           <p className="text-sm text-text-secondary">
             Created by <span className="font-medium text-text-heading">{report.creatorName}</span>
           </p>
-          <p className="mt-1 text-sm text-text-secondary">
-            Assignees:{' '}
-            {report.assignees.length === 0 ? (
-              <span className="text-text-tertiary">None assigned</span>
-            ) : (
-              <span className="font-medium text-text-heading">
-                {report.assignees.map((assignee) => assignee.fullName).join(', ')}
-              </span>
-            )}
-          </p>
           {report.lastEditedByName && (
             <p className="mt-1 text-xs text-text-tertiary">
               Last edited by {report.lastEditedByName}
