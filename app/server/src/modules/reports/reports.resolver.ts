@@ -128,7 +128,7 @@ export class ReportsResolver {
     @CurrentTenant() tenant: AuthorizedTenant,
     @Args('input', new ZodValidationPipe(saveReportDraftInputSchema)) input: SaveReportDraftInput,
   ): Promise<GraphqlMutation['saveReportDraft']> {
-    return this.serializeDetail(await this.reports.saveDraft(tenant.tenantId, this.toActor(actor), input))
+    return this.serializeDetail(await this.reports.saveDraft(this.toScope(tenant), this.toActor(actor), input))
   }
 
   @Mutation('updateSubmittedReport')
@@ -139,7 +139,7 @@ export class ReportsResolver {
     @CurrentTenant() tenant: AuthorizedTenant,
     @Args('input', new ZodValidationPipe(updateSubmittedReportInputSchema)) input: UpdateSubmittedReportInput,
   ): Promise<GraphqlMutation['updateSubmittedReport']> {
-    return this.serializeDetail(await this.reports.updateSubmitted(tenant.tenantId, this.toActor(actor), input))
+    return this.serializeDetail(await this.reports.updateSubmitted(this.toScope(tenant), this.toActor(actor), input))
   }
 
   @Mutation('updateReportRemarks')
@@ -175,10 +175,18 @@ export class ReportsResolver {
   private toTenant(tenant: AuthorizedTenant) {
     return {
       tenantId: tenant.tenantId,
+      accountHolderId: tenant.tenant.accountHolderId,
       timezone: tenant.tenant.timezone,
       currency: tenant.tenant.currency,
       shifts: tenant.tenant.shifts ?? [],
       recurringIncomeFields: tenant.tenant.recurringIncomeFields ?? [],
+    }
+  }
+
+  private toScope(tenant: AuthorizedTenant) {
+    return {
+      tenantId: tenant.tenantId,
+      accountHolderId: tenant.tenant.accountHolderId,
     }
   }
 
@@ -234,6 +242,10 @@ export class ReportsResolver {
       disposals: disposals ? this.serializeDisposals(disposals) : null,
       creatorId: report.creatorId,
       creatorName: report.creatorName,
+      assignees: (report.assignees ?? []).map((assignee) => ({
+        userId: assignee.userId,
+        fullName: assignee.fullName,
+      })),
       status: report.status,
       revision: report.revision,
       createdAt: report.createdAt.toISOString(),

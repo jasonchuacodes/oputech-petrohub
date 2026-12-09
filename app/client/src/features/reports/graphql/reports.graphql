@@ -6,6 +6,7 @@ fragment ReportFields on Report {
   interval { startTime endTime timezone startAt endAt }
   creatorId
   creatorName
+  assignees { userId fullName }
   status
   revision
   stale

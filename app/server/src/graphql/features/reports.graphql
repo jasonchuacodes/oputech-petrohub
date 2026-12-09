@@ -21,6 +21,7 @@ input ReportCreationContextInput {
 input CreateReportInput {
   slotId: String!
   businessDate: String!
+  assigneeIds: [ObjectId!]
 }
 
 input ReportInput {
@@ -56,6 +57,7 @@ input SaveReportDraftInput {
   expenseEntries: [FinancialEntryInput!]!
   lubricantSales: [LubricantSaleInput!]
   disposalReadings: [EditableDisposalInput!]!
+  assigneeIds: [ObjectId!]
 }
 
 input UpdateSubmittedReportInput {
@@ -67,6 +69,7 @@ input UpdateSubmittedReportInput {
   lubricantSales: [LubricantSaleInput!]!
   remarks: String!
   disposalReadings: [EditableDisposalInput!]
+  assigneeIds: [ObjectId!]
 }
 
 input UpdateReportRemarksInput {
@@ -173,6 +176,7 @@ type Report {
   disposals: DisposalBatch
   creatorId: ObjectId!
   creatorName: String!
+  assignees: [Assignee!]!
   status: ReportStatus!
   revision: Int!
   createdAt: String!
@@ -188,6 +192,11 @@ type Report {
   lastEditedAt: String
   lastEditedById: ObjectId
   lastEditedByName: String
+}
+
+type Assignee {
+  userId: ObjectId!
+  fullName: String!
 }
 
 type LubricantSale {

@@ -12,6 +12,7 @@ import { RecurringIncomeField } from '../tenants/schemas/recurring-income-field.
 import { UserRole } from '../users/schemas/user.schema'
 import { InventoryService } from '../inventory/inventory.service'
 import { StockMovementService } from '../inventory/stock-movement.service'
+import { UsersService } from '../users/users.service'
 import { CancelFuelPriceChangeInput, ChangeFuelPriceInput } from '../fuel-setup/fuel-setup.schemas'
 import { ActiveFuelProductRecord, FuelProductRecord, FuelProductWithPrice, FuelSetupService } from '../fuel-setup/fuel-setup.service'
 import { REPORT_CREATED_EVENT, ReportCreatedEvent } from './events/report-created.event'
@@ -35,6 +36,7 @@ const LATER_REPORT_EXISTS = 'Later reports exist. Revoke them first to backfill 
 
 type ReportTenant = {
   tenantId: Types.ObjectId
+  accountHolderId: Types.ObjectId
   timezone: string
   currency: string
   shifts: Shift[]
@@ -45,6 +47,11 @@ type ReportActor = {
   userId: Types.ObjectId
   name: string
   role: UserRole
+}
+
+export type ReportScope = {
+  tenantId: Types.ObjectId
+  accountHolderId: Types.ObjectId
 }
 
 export type ReportDetailRecord = { report: ReportRecord; disposals?: DisposalBatchRecord }
@@ -99,6 +106,7 @@ export class ReportsService {
     private readonly inventory: InventoryService,
     private readonly stockMovements: StockMovementService,
     private readonly fuelSetup: FuelSetupService,
+    private readonly users: UsersService,
     private readonly events: EventEmitter2,
   ) {}
 
@@ -195,6 +203,11 @@ export class ReportsService {
             throw new InvalidInputException('Submit the previous report period first.')
           }
         }
+        const assignees = await this.users.resolveAssignees(
+          { accountHolderId: tenant.accountHolderId, tenantId: tenant.tenantId },
+          input.assigneeIds ?? [],
+          databaseSession,
+        )
         const [document] = await this.reports.create([{
           ...slotFilter,
           shiftId: slot.shift.id,
@@ -203,6 +216,7 @@ export class ReportsService {
           currency: tenant.currency,
           creatorId: actor.userId,
           creatorName: actor.name,
+          assignees,
           status: ReportStatus.DRAFT,
           effective: true,
           incomeEntries: tenant.recurringIncomeFields
@@ -485,7 +499,8 @@ export class ReportsService {
     }
   }
 
-  async saveDraft(tenantId: Types.ObjectId, actor: ReportActor, input: SaveReportDraftInput): Promise<ReportDetailRecord> {
+  async saveDraft(scope: ReportScope, actor: ReportActor, input: SaveReportDraftInput): Promise<ReportDetailRecord> {
+    const { tenantId, accountHolderId } = scope
     this.assertUniqueEntryIds(input)
     const databaseSession = await this.connection.startSession()
     let result: ReportDetailRecord | undefined
@@ -499,6 +514,13 @@ export class ReportsService {
 
         const incomeEntries = toIncomeEntries(current, input.incomeEntries)
         const expenseEntries = toEntries(input.expenseEntries)
+        const assignees = input.assigneeIds === undefined
+          ? current.assignees ?? []
+          : await this.users.resolveAssignees(
+            { accountHolderId, tenantId },
+            input.assigneeIds,
+            databaseSession,
+          )
         const lubricantSales = input.lubricantSales === undefined
           ? current.lubricantSales ?? []
           : await this.inventory.snapshotSales(
@@ -526,6 +548,7 @@ export class ReportsService {
               incomeEntries,
               expenseEntries,
               lubricantSales,
+              assignees,
               totals: {
                 income: decimal128(income),
                 expenses: decimal128(expenses),
@@ -548,7 +571,8 @@ export class ReportsService {
     return result
   }
 
-  async updateSubmitted(tenantId: Types.ObjectId, actor: ReportActor, input: UpdateSubmittedReportInput): Promise<ReportDetailRecord> {
+  async updateSubmitted(scope: ReportScope, actor: ReportActor, input: UpdateSubmittedReportInput): Promise<ReportDetailRecord> {
+    const { tenantId, accountHolderId } = scope
     if (actor.role !== UserRole.ADMIN && actor.role !== UserRole.SUPERADMIN) {
       throw new ForbiddenException('Only administrators can edit submitted reports.')
     }
@@ -565,6 +589,13 @@ export class ReportsService {
 
         const incomeEntries = toIncomeEntries(current, input.incomeEntries)
         const expenseEntries = toEntries(input.expenseEntries)
+        const assignees = input.assigneeIds === undefined
+          ? current.assignees ?? []
+          : await this.users.resolveAssignees(
+            { accountHolderId, tenantId },
+            input.assigneeIds,
+            databaseSession,
+          )
         const previousSales = current.lubricantSales ?? []
         const lubricantSales = await this.inventory.snapshotSales(tenantId, previousSales, input.lubricantSales, databaseSession)
         await this.stockMovements.adjustReportSales(
@@ -603,6 +634,7 @@ export class ReportsService {
               incomeEntries,
               expenseEntries,
               lubricantSales,
+              assignees,
               remarks: input.remarks,
               totals: {
                 income: decimal128(income),
@@ -667,6 +699,7 @@ export class ReportsService {
         this.assertAuthorized(current, actor, 'edit')
         if (current.status !== ReportStatus.DRAFT || current.revision !== input.expectedReportRevision) throw new ConflictException('This report changed or has already been submitted.')
         if (current.stale) throw new ConflictException('Fuel prices changed during this report period. Revert and recreate the report.')
+        if ((current.assignees ?? []).length === 0) throw new InvalidInputException('Assign at least one employee before submitting.')
         const now = new Date()
         const disposalBatch = await this.disposals.submitBatch(tenantId, input.reportId, input.expectedDisposalRevision, now, databaseSession)
         if (!disposalBatch.pumpSales) throw new InvalidInputException('Complete every disposal reading before submitting.')

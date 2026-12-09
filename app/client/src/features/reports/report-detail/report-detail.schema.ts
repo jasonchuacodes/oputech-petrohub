@@ -1,6 +1,7 @@
 import { z } from 'zod'
+import { objectIdSchema } from '~/utils/object-id'
 export const reportDetailParamsSchema = z.object({
-  reportId: z.string().regex(/^[a-f\d]{24}$/i),
+  reportId: objectIdSchema,
 })
 
 const moneyInputSchema = z.string().regex(/^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/, 'Use up to 2 decimal places')
@@ -35,7 +36,7 @@ export const disposalReadingSchema = z.object({
 
 export const lubricantSaleSchema = z.object({
   id: z.string().min(1),
-  productId: z.string().regex(/^[a-f\d]{24}$/i),
+  productId: objectIdSchema,
   productName: z.string().trim().min(1).max(80),
   unit: z.string().trim().min(1).max(40),
   quantity: z.string().regex(/^[1-9]\d*$/, 'Quantity must be a whole number greater than zero'),
@@ -48,6 +49,7 @@ export const reportDetailFormSchema = z.object({
   expenseEntries: z.array(reportEntrySchema).max(100),
   lubricantSales: z.array(lubricantSaleSchema).max(100),
   disposalReadings: z.array(disposalReadingSchema).max(100),
+  assigneeIds: z.array(objectIdSchema).max(50),
 })
 
 export type ReportDetailFormValues = z.infer<typeof reportDetailFormSchema>

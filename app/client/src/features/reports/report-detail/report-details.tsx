@@ -2,11 +2,14 @@
 
 import Decimal from 'decimal.js';
 import { CirclePlus, Droplet, Minus, Plus, Trash2 } from 'lucide-react';
+import { useWatch } from 'react-hook-form';
 import { Button } from '~/components/ui/button';
 import { Input } from '~/components/ui/input';
+import { SheetMultiSelect } from '~/components/ui/sheet-multi-select';
 import { Spinner } from '~/components/ui/spinner';
 import { Textarea } from '~/components/ui/textarea';
 import { cn } from '~/utils/cn';
+import { useTenantMembersQuery } from '../../users/users.queries';
 import type { ReportDetailRecord } from '../reports.queries';
 import { FinancialEntrySheet } from './financial-entry-sheet';
 import { useReportEditor } from './report-editor-context';
@@ -26,6 +29,7 @@ export function ReportDetailsPanel() {
     >
       <SummaryCard />
       {canEdit && <FinancialShortcuts />}
+      <AssigneesSection />
       <FinancialSection kind="income" />
       <FinancialSection kind="expense" />
       <RemarksSection />
@@ -39,6 +43,88 @@ export function ReportDetailsPanel() {
       )}
     </div>
   );
+}
+
+function AssigneesSection() {
+  const { canEdit, form, report, tenantId, pending } = useReportEditor();
+  const tenantMembers = useTenantMembersQuery(tenantId);
+  const assigneeIds = useWatch({ control: form.control, name: 'assigneeIds' }) ?? [];
+
+  if (!canEdit) {
+    return (
+      <section>
+        <div className="flex min-h-10 items-center">
+          <h2 className="font-sans text-sm font-semibold tracking-[0.14em] text-text-heading uppercase">
+            Assignees
+          </h2>
+        </div>
+        <div className="rounded-md bg-card p-4 shadow-card">
+          {report.assignees.length === 0 ? (
+            <p className="text-sm text-text-tertiary">No assignees.</p>
+          ) : (
+            <ul className="flex flex-col gap-1 text-sm">
+              {report.assignees.map((assignee) => (
+                <li key={assignee.userId} className="text-text-heading">
+                  {assignee.fullName}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </section>
+    );
+  }
+
+  const options = buildAssigneeOptions(tenantMembers.data, report, assigneeIds);
+
+  return (
+    <section>
+      <div className="flex min-h-10 items-center">
+        <h2 className="font-sans text-sm font-semibold tracking-[0.14em] text-text-heading uppercase">
+          Assignees
+        </h2>
+      </div>
+      <div className="rounded-md bg-card p-4 shadow-card">
+        <SheetMultiSelect
+          label="Assignees"
+          title="Assign employees"
+          variant="field"
+          summary="count"
+          placeholder="None assigned"
+          disabled={pending || tenantMembers.isPending}
+          options={options}
+          value={assigneeIds}
+          onValueChange={(next) =>
+            form.setValue('assigneeIds', next, { shouldDirty: true, shouldValidate: true })
+          }
+        />
+        <p className="mt-2 text-xs text-text-tertiary">
+          Required before submission.
+        </p>
+      </div>
+    </section>
+  );
+}
+
+function buildAssigneeOptions(
+  available: ReadonlyArray<{ id: string; fullName: string }> | undefined,
+  report: ReportDetailRecord,
+  currentIds: readonly string[],
+): Array<{ value: string; label: string }> {
+  const seen = new Set<string>();
+  const options: Array<{ value: string; label: string }> = [];
+  for (const user of available ?? []) {
+    if (seen.has(user.id)) continue;
+    seen.add(user.id);
+    options.push({ value: user.id, label: user.fullName });
+  }
+  for (const id of currentIds) {
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const name = report.assignees.find((assignee) => assignee.userId === id)?.fullName ?? 'Unknown';
+    options.push({ value: id, label: `${name} (unavailable)` });
+  }
+  return options;
 }
 
 function RemarksSection() {
@@ -301,6 +387,16 @@ export function SummaryCard({ compact = false }: { compact?: boolean }) {
         <footer className="border-t border-border/60 px-4 py-3">
           <p className="text-sm text-text-secondary">
             Created by <span className="font-medium text-text-heading">{report.creatorName}</span>
+          </p>
+          <p className="mt-1 text-sm text-text-secondary">
+            Assignees:{' '}
+            {report.assignees.length === 0 ? (
+              <span className="text-text-tertiary">None assigned</span>
+            ) : (
+              <span className="font-medium text-text-heading">
+                {report.assignees.map((assignee) => assignee.fullName).join(', ')}
+              </span>
+            )}
           </p>
           {report.lastEditedByName && (
             <p className="mt-1 text-xs text-text-tertiary">

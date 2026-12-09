@@ -31,6 +31,12 @@ export type AdminTenantAssignmentInput = {
   userId: Scalars['ObjectId']['input'];
 };
 
+export type Assignee = {
+  __typename?: 'Assignee';
+  fullName: Scalars['String']['output'];
+  userId: Scalars['ObjectId']['output'];
+};
+
 export type AttendanceSessionStatus = {
   __typename?: 'AttendanceSessionStatus';
   id: Scalars['ObjectId']['output'];
@@ -103,6 +109,7 @@ export type CreatePumpMeterInput = {
 };
 
 export type CreateReportInput = {
+  assigneeIds?: InputMaybe<Array<Scalars['ObjectId']['input']>>;
   businessDate: Scalars['String']['input'];
   slotId: Scalars['String']['input'];
 };
@@ -734,6 +741,7 @@ export type Query = {
   reports: ReportPage;
   shifts: Array<Shift>;
   stockMovements: StockMovementPage;
+  tenantMembers: Array<TenantMember>;
   tenants: Array<TenantAccess>;
   timesheetDays: UserTimesheet;
   timesheets: TimesheetPage;
@@ -837,6 +845,7 @@ export type RecurringIncomeFieldInput = {
 
 export type Report = {
   __typename?: 'Report';
+  assignees: Array<Assignee>;
   businessDate: Scalars['String']['output'];
   createdAt: Scalars['String']['output'];
   creatorId: Scalars['ObjectId']['output'];
@@ -946,6 +955,7 @@ export type ResetUserPasswordInput = {
 };
 
 export type SaveReportDraftInput = {
+  assigneeIds?: InputMaybe<Array<Scalars['ObjectId']['input']>>;
   disposalReadings: Array<EditableDisposalInput>;
   expectedDisposalRevision: Scalars['Int']['input'];
   expectedReportRevision: Scalars['Int']['input'];
@@ -1022,6 +1032,13 @@ export type TenantAccess = {
   __typename?: 'TenantAccess';
   role: UserRole;
   tenant: TenantSummary;
+};
+
+export type TenantMember = {
+  __typename?: 'TenantMember';
+  fullName: Scalars['String']['output'];
+  id: Scalars['ObjectId']['output'];
+  username: Scalars['String']['output'];
 };
 
 export type TenantSummary = {
@@ -1151,6 +1168,7 @@ export type UpdateShiftInput = {
 };
 
 export type UpdateSubmittedReportInput = {
+  assigneeIds?: InputMaybe<Array<Scalars['ObjectId']['input']>>;
   disposalReadings?: InputMaybe<Array<EditableDisposalInput>>;
   expectedDisposalRevision: Scalars['Int']['input'];
   expectedReportRevision: Scalars['Int']['input'];
@@ -1348,6 +1366,7 @@ export type ResolversTypes = {
   AdminTenantAccess: ResolverTypeWrapper<AdminTenantAccess>;
   AdminTenantAccessInput: AdminTenantAccessInput;
   AdminTenantAssignmentInput: AdminTenantAssignmentInput;
+  Assignee: ResolverTypeWrapper<Assignee>;
   AttendanceSessionStatus: ResolverTypeWrapper<AttendanceSessionStatus>;
   AttendanceStatus: ResolverTypeWrapper<AttendanceStatus>;
   Boolean: ResolverTypeWrapper<Scalars['Boolean']['output']>;
@@ -1441,6 +1460,7 @@ export type ResolversTypes = {
   StockMovementsInput: StockMovementsInput;
   String: ResolverTypeWrapper<Scalars['String']['output']>;
   TenantAccess: ResolverTypeWrapper<TenantAccess>;
+  TenantMember: ResolverTypeWrapper<TenantMember>;
   TenantSummary: ResolverTypeWrapper<TenantSummary>;
   TenantUserAvailability: TenantUserAvailability;
   TimesheetDay: ResolverTypeWrapper<TimesheetDay>;
@@ -1478,6 +1498,7 @@ export type ResolversParentTypes = {
   AdminTenantAccess: AdminTenantAccess;
   AdminTenantAccessInput: AdminTenantAccessInput;
   AdminTenantAssignmentInput: AdminTenantAssignmentInput;
+  Assignee: Assignee;
   AttendanceSessionStatus: AttendanceSessionStatus;
   AttendanceStatus: AttendanceStatus;
   Boolean: Scalars['Boolean']['output'];
@@ -1561,6 +1582,7 @@ export type ResolversParentTypes = {
   StockMovementsInput: StockMovementsInput;
   String: Scalars['String']['output'];
   TenantAccess: TenantAccess;
+  TenantMember: TenantMember;
   TenantSummary: TenantSummary;
   TimesheetDay: TimesheetDay;
   TimesheetDaysFilter: TimesheetDaysFilter;
@@ -1593,6 +1615,11 @@ export type AdminTenantAccessResolvers<ContextType = GraphqlContext, ParentType 
   grantedAt?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   tenantId?: Resolver<ResolversTypes['ObjectId'], ParentType, ContextType>;
   tenantName?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+};
+
+export type AssigneeResolvers<ContextType = GraphqlContext, ParentType extends ResolversParentTypes['Assignee'] = ResolversParentTypes['Assignee']> = {
+  fullName?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  userId?: Resolver<ResolversTypes['ObjectId'], ParentType, ContextType>;
 };
 
 export type AttendanceSessionStatusResolvers<ContextType = GraphqlContext, ParentType extends ResolversParentTypes['AttendanceSessionStatus'] = ResolversParentTypes['AttendanceSessionStatus']> = {
@@ -1854,6 +1881,7 @@ export type QueryResolvers<ContextType = GraphqlContext, ParentType extends Reso
   reports?: Resolver<ResolversTypes['ReportPage'], ParentType, ContextType, RequireFields<QueryReportsArgs, 'input'>>;
   shifts?: Resolver<Array<ResolversTypes['Shift']>, ParentType, ContextType>;
   stockMovements?: Resolver<ResolversTypes['StockMovementPage'], ParentType, ContextType, RequireFields<QueryStockMovementsArgs, 'input'>>;
+  tenantMembers?: Resolver<Array<ResolversTypes['TenantMember']>, ParentType, ContextType>;
   tenants?: Resolver<Array<ResolversTypes['TenantAccess']>, ParentType, ContextType>;
   timesheetDays?: Resolver<ResolversTypes['UserTimesheet'], ParentType, ContextType, RequireFields<QueryTimesheetDaysArgs, 'filter'>>;
   timesheets?: Resolver<ResolversTypes['TimesheetPage'], ParentType, ContextType, RequireFields<QueryTimesheetsArgs, 'filter'>>;
@@ -1873,6 +1901,7 @@ export type RecurringIncomeFieldResolvers<ContextType = GraphqlContext, ParentTy
 };
 
 export type ReportResolvers<ContextType = GraphqlContext, ParentType extends ResolversParentTypes['Report'] = ResolversParentTypes['Report']> = {
+  assignees?: Resolver<Array<ResolversTypes['Assignee']>, ParentType, ContextType>;
   businessDate?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   createdAt?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   creatorId?: Resolver<ResolversTypes['ObjectId'], ParentType, ContextType>;
@@ -1980,6 +2009,12 @@ export type TenantAccessResolvers<ContextType = GraphqlContext, ParentType exten
   tenant?: Resolver<ResolversTypes['TenantSummary'], ParentType, ContextType>;
 };
 
+export type TenantMemberResolvers<ContextType = GraphqlContext, ParentType extends ResolversParentTypes['TenantMember'] = ResolversParentTypes['TenantMember']> = {
+  fullName?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  id?: Resolver<ResolversTypes['ObjectId'], ParentType, ContextType>;
+  username?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+};
+
 export type TenantSummaryResolvers<ContextType = GraphqlContext, ParentType extends ResolversParentTypes['TenantSummary'] = ResolversParentTypes['TenantSummary']> = {
   currency?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   id?: Resolver<ResolversTypes['ObjectId'], ParentType, ContextType>;
@@ -2077,6 +2112,7 @@ export type UserTimesheetResolvers<ContextType = GraphqlContext, ParentType exte
 
 export type Resolvers<ContextType = GraphqlContext> = {
   AdminTenantAccess?: AdminTenantAccessResolvers<ContextType>;
+  Assignee?: AssigneeResolvers<ContextType>;
   AttendanceSessionStatus?: AttendanceSessionStatusResolvers<ContextType>;
   AttendanceStatus?: AttendanceStatusResolvers<ContextType>;
   CreateReportPayload?: CreateReportPayloadResolvers<ContextType>;
@@ -2116,6 +2152,7 @@ export type Resolvers<ContextType = GraphqlContext> = {
   StockMovementPage?: StockMovementPageResolvers<ContextType>;
   StockMovementPageInfo?: StockMovementPageInfoResolvers<ContextType>;
   TenantAccess?: TenantAccessResolvers<ContextType>;
+  TenantMember?: TenantMemberResolvers<ContextType>;
   TenantSummary?: TenantSummaryResolvers<ContextType>;
   TimesheetDay?: TimesheetDayResolvers<ContextType>;
   TimesheetPage?: TimesheetPageResolvers<ContextType>;

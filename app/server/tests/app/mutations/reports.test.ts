@@ -22,6 +22,7 @@ describe('report disposal lifecycle', () => {
   let unusedFuelProductId: string
   let snapshottedReportId: string
   let lubricantProductId: string
+  let memberUserId: string
 
   beforeAll(async () => {
     replicaSet = await MongoMemoryReplSet.create({ replSet: { count: 1 } })
@@ -46,7 +47,8 @@ describe('report disposal lifecycle', () => {
     const tenant = await tenants.create(owner._id, { name: 'Report Station' })
     tenantId = tenant._id.toHexString()
     await users.create({ username: 'report-admin', passwordHash: await hash('AdminPassword123'), role: UserRole.ADMIN, accountHolderId: owner._id, tenantIds: [tenant._id] })
-    await users.create({ username: 'report-member', passwordHash: await hash('MemberPassword123'), role: UserRole.MEMBER, accountHolderId: owner._id, tenantIds: [tenant._id] })
+    const member = await users.create({ username: 'report-member', passwordHash: await hash('MemberPassword123'), role: UserRole.MEMBER, accountHolderId: owner._id, tenantIds: [tenant._id] })
+    memberUserId = member._id.toHexString()
     await users.create({ username: 'report-other-member', passwordHash: await hash('OtherMemberPassword123'), role: UserRole.MEMBER, accountHolderId: owner._id, tenantIds: [tenant._id] })
     const first = await tenants.createShift(tenant._id, { name: 'Morning', startTime: '05:00', endTime: '13:00' })
     const second = await tenants.createShift(tenant._id, { name: 'Afternoon', startTime: '13:00', endTime: '21:00' })
@@ -696,7 +698,7 @@ describe('report disposal lifecycle', () => {
 
   async function createReportOn(token: string, businessDate: string, slotId: string) {
     return graphql(token, `mutation ($input: CreateReportInput!) { createReport(input: $input) { created report { businessDate ${detailFields} } } }`, {
-      input: { slotId, businessDate },
+      input: { slotId, businessDate, assigneeIds: [memberUserId] },
     })
   }
 
@@ -727,7 +729,7 @@ describe('report disposal lifecycle', () => {
       item.shift.id === shiftId && (!startTime || item.interval.startTime === startTime),
     )
     expect(slot).toBeDefined()
-    const response = await graphql(token, `mutation ($input: CreateReportInput!) { createReport(input: $input) { report { ${detailFields} } } }`, { input: { slotId: slot.id, businessDate } })
+    const response = await graphql(token, `mutation ($input: CreateReportInput!) { createReport(input: $input) { report { ${detailFields} } } }`, { input: { slotId: slot.id, businessDate, assigneeIds: [memberUserId] } })
     expect(response.body.errors).toBeUndefined()
     return response.body.data.createReport.report
   }

@@ -26,6 +26,7 @@ export function cloneFormValues(values: ReportDetailFormValues): ReportDetailFor
     expenseEntries: values.expenseEntries.map((entry) => ({ ...entry })),
     lubricantSales: values.lubricantSales.map((sale) => ({ ...sale })),
     disposalReadings: values.disposalReadings.map((reading) => ({ ...reading })),
+    assigneeIds: [...values.assigneeIds],
   };
 }
 
@@ -52,6 +53,7 @@ export function toFormValues(report: ReportDetailRecord): ReportDetailFormValues
         closingReading: reading.closingReading ?? '',
         calibration: reading.calibration,
       })) ?? [],
+    assigneeIds: report.assignees.map((assignee) => assignee.userId),
   };
 }
 
@@ -82,6 +84,7 @@ export function toSaveInput(report: ReportDetailRecord, values: ReportDetailForm
       ...reading,
       closingReading: reading.closingReading || null,
     })),
+    assigneeIds: values.assigneeIds,
   };
 }
 

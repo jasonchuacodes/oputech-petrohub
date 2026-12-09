@@ -4,10 +4,12 @@ import {
   CreateUserDocument,
   DeactivateUserDocument,
   ResetUserPasswordDocument,
+  TenantMembersDocument,
   UserDetailsDocument,
   UpdateUserDocument,
   UsersDocument,
   type CreateUserInput,
+  type TenantMembersQuery,
   type DeactivateUserInput,
   type ResetUserPasswordInput,
   type UpdateUserInput,
@@ -136,6 +138,17 @@ export function useResetUserPasswordMutation() {
     onSuccess: async (_user, { tenantId }) => {
       await queryClient.invalidateQueries({ queryKey: userKeys.tenant(tenantId) })
     },
+  })
+}
+
+export type TenantMember = TenantMembersQuery['tenantMembers'][number]
+
+export function useTenantMembersQuery(tenantId: string) {
+  return useQuery({
+    queryKey: ['tenant-members', tenantId] as const,
+    queryFn: async () =>
+      (await graphqlClient.request(TenantMembersDocument, {}, { tenantId })).tenantMembers,
+    enabled: Boolean(tenantId),
   })
 }
 

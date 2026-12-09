@@ -32,6 +32,14 @@ export class ReportLubricantSale {
 const ReportLubricantSaleSchema = SchemaFactory.createForClass(ReportLubricantSale)
 
 @Schema({ _id: false, versionKey: false })
+export class ReportAssignee {
+  @Prop({ required: true, type: Types.ObjectId }) userId!: Types.ObjectId
+  @Prop({ required: true, trim: true, type: String }) fullName!: string
+}
+
+const ReportAssigneeSchema = SchemaFactory.createForClass(ReportAssignee)
+
+@Schema({ _id: false, versionKey: false })
 export class ReportTotals {
   @Prop({ required: true, type: MongooseSchema.Types.Decimal128 }) income!: Types.Decimal128
   @Prop({ required: true, type: MongooseSchema.Types.Decimal128 }) expenses!: Types.Decimal128
@@ -122,6 +130,9 @@ export class Report {
 
   @Prop({ required: true, trim: true, type: String })
   creatorName!: string
+
+  @Prop({ required: true, default: [], type: [ReportAssigneeSchema] })
+  assignees!: ReportAssignee[]
 
   @Prop({ required: true, enum: ReportStatus, default: ReportStatus.DRAFT, type: String })
   status!: ReportStatus

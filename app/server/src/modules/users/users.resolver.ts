@@ -110,6 +110,14 @@ export class UsersResolver {
     return this.usersService.getMyProfile(actor.userId)
   }
 
+  @Query('tenantMembers')
+  @UseGuards(AccessTokenGuard, TenantAccessGuard)
+  tenantMembers(
+    @CurrentTenant() tenant: AuthorizedTenant,
+  ): ReturnType<UsersService['listTenantMembers']> {
+    return this.usersService.listTenantMembers(this.toScope(tenant))
+  }
+
   @Mutation('deactivateUser')
   @UseGuards(...userManagementGuards)
   @RequireRoles(UserRole.SUPERADMIN, UserRole.ADMIN)

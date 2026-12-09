@@ -3,6 +3,7 @@ extend type Query {
   userDetails(input: UserDetailsInput!): UserDetails!
   myProfile: UserDetails!
   adminTenantAccess(input: AdminTenantAccessInput!): [AdminTenantAccess!]!
+  tenantMembers: [TenantMember!]!
 }
 
 extend type Mutation {
@@ -94,6 +95,12 @@ input DeactivateUserInput {
 input ResetUserPasswordInput {
   userId: ObjectId!
   newPassword: String!
+}
+
+type TenantMember {
+  id: ObjectId!
+  fullName: String!
+  username: String!
 }
 
 type UserPage {

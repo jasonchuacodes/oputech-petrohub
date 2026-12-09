@@ -9,10 +9,13 @@ const businessDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value
   return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
 }, 'Use a valid date.')
 
+const assigneeIdsSchema = z.array(z.instanceof(Types.ObjectId)).max(50)
+
 export const createReportInputSchema = z
   .object({
     slotId: z.string().trim().min(1).max(160),
     businessDate: businessDateSchema,
+    assigneeIds: assigneeIdsSchema.optional(),
   })
   .strict()
 export type CreateReportInput = z.infer<typeof createReportInputSchema>
@@ -77,6 +80,7 @@ export const saveReportDraftInputSchema = z.object({
   expenseEntries: z.array(expenseEntrySchema).max(100),
   lubricantSales: z.array(lubricantSaleInputSchema).max(100).optional(),
   disposalReadings: z.array(editableDisposalInputSchema).max(100),
+  assigneeIds: assigneeIdsSchema.optional(),
 }).strict()
 export type SaveReportDraftInput = z.infer<typeof saveReportDraftInputSchema>
 
@@ -89,6 +93,7 @@ export const updateSubmittedReportInputSchema = z.object({
   lubricantSales: z.array(lubricantSaleInputSchema).max(100),
   remarks: z.string().trim().max(1000),
   disposalReadings: z.array(editableDisposalInputSchema).max(100).nullish(),
+  assigneeIds: assigneeIdsSchema.optional(),
 }).strict()
 export type UpdateSubmittedReportInput = z.infer<typeof updateSubmittedReportInputSchema>
 

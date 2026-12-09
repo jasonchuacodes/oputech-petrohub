@@ -111,3 +111,11 @@ query AdminTenantAccess($input: AdminTenantAccessInput!) {
     grantedAt
   }
 }
+
+query TenantMembers {
+  tenantMembers {
+    id
+    fullName
+    username
+  }
+}

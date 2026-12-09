@@ -7,10 +7,12 @@ import { ClientError } from 'graphql-request';
 import { Button } from '~/components/ui/button';
 import { DatePicker } from '~/components/ui/date-picker';
 import { DialogHeader } from '~/components/ui/dialog-header';
+import { SheetMultiSelect } from '~/components/ui/sheet-multi-select';
 import { Spinner } from '~/components/ui/spinner';
 import { cn } from '~/utils/cn';
 import { formatShiftTime } from '~/utils/time';
 import { useActiveTenant } from '../layout/use-active-tenant';
+import { useTenantMembersQuery } from '../users/users.queries';
 import { useCreateReportMutation, useReportCreationContextQuery } from './reports.queries';
 
 type CreateReportSheetProps = { onClose: () => void; onOpenReport: (reportId: string) => void };
@@ -23,7 +25,9 @@ export function CreateReportSheet({ onClose, onOpenReport }: CreateReportSheetPr
   const [businessDate, setBusinessDate] = useState<string>();
   const context = useReportCreationContextQuery(tenant.id, businessDate);
   const createReport = useCreateReportMutation(tenant.id);
+  const tenantMembers = useTenantMembersQuery(tenant.id);
   const [selectedSlotId, setSelectedSlotId] = useState<string>();
+  const [assigneeIds, setAssigneeIds] = useState<string[]>([]);
   const [error, setError] = useState<string>();
   const [today, setToday] = useState<string>();
   if (!today && !businessDate && context.data && !context.isPlaceholderData) {
@@ -93,6 +97,7 @@ export function CreateReportSheet({ onClose, onOpenReport }: CreateReportSheetPr
       const result = await createReport.mutateAsync({
         slotId: selected.id,
         businessDate: context.data.businessDate,
+        assigneeIds: assigneeIds.length > 0 ? assigneeIds : undefined,
       });
       onOpenReport(result.report.id);
     } catch (caught) {
@@ -227,6 +232,28 @@ export function CreateReportSheet({ onClose, onOpenReport }: CreateReportSheetPr
                   })}
                 </fieldset>
               )}
+              <div className="mt-3">
+                <label className="mb-1.5 block text-xs font-medium text-text-tertiary">
+                  Assignees
+                </label>
+                <SheetMultiSelect
+                  label="Assignees"
+                  title="Assign employees"
+                  variant="field"
+                  summary="count"
+                  placeholder="None assigned"
+                  disabled={createReport.isPending || tenantMembers.isPending}
+                  options={(tenantMembers.data ?? []).map((user) => ({
+                    value: user.id,
+                    label: user.fullName,
+                  }))}
+                  value={assigneeIds}
+                  onValueChange={setAssigneeIds}
+                />
+                <p className="mt-1 text-xs text-text-tertiary">
+                  Required before submission. You can add or change assignees later.
+                </p>
+              </div>
               <p className="mt-3 flex gap-2 text-sm text-text-secondary">
                 <CircleAlert aria-hidden="true" className="mt-0.5 size-4" />
                 Reports are visible to users in this tenant.

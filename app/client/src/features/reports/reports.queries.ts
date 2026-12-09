@@ -16,6 +16,7 @@ import {
   SubmitReportDocument,
   UpdateReportRemarksDocument,
   UpdateSubmittedReportDocument,
+  type CreateReportInput,
   type DeleteReportInput,
   type FinancialSummaryInput,
   type ReportFieldsFragment,
@@ -130,7 +131,7 @@ export function useReportQuery(tenantId: string, reportId: string) {
 export function useCreateReportMutation(tenantId: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async (input: { slotId: string; businessDate: string }) =>
+    mutationFn: async (input: CreateReportInput) =>
       (await graphqlClient.request(CreateReportDocument, { input }, { tenantId })).createReport,
     onSuccess: async ({ report }) => {
       queryClient.setQueryData(reportKeys.detail(tenantId, report.id), report)

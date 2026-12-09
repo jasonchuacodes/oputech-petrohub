@@ -238,6 +238,59 @@ export class UsersService {
     }
   }
 
+  async listTenantMembers(scope: Pick<TenantUserScope, 'accountHolderId' | 'tenantId'>): Promise<
+    Array<{ id: Types.ObjectId; fullName: string; username: string }>
+  > {
+    const filter: FilterQuery<User> = {
+      accountHolderId: scope.accountHolderId,
+      role: UserRole.MEMBER,
+      ...(await this.tenantAccess.userFilter(scope.tenantId, TenantUserAvailability.ACTIVE)),
+    }
+    const users = await this.users
+      .find(filter)
+      .sort({ username: 1, _id: 1 })
+      .limit(500)
+      .lean<UserRecord[]>()
+      .exec()
+    return users.map((user) => ({
+      id: user._id,
+      fullName: this.getFullName(user),
+      username: user.username,
+    }))
+  }
+
+  async resolveAssignees(
+    scope: Pick<TenantUserScope, 'accountHolderId' | 'tenantId'>,
+    userIds: Types.ObjectId[],
+    session?: ClientSession,
+  ): Promise<Array<{ userId: Types.ObjectId; fullName: string }>> {
+    if (userIds.length === 0) return []
+    const unique = Array.from(new Map(userIds.map((id) => [id.toHexString(), id])).values())
+    const tenantFilter = await this.tenantAccess.userFilter(
+      scope.tenantId,
+      TenantUserAvailability.ACTIVE,
+      new Date(),
+      session,
+    )
+    const users = await this.users
+      .find({
+        accountHolderId: scope.accountHolderId,
+        role: UserRole.MEMBER,
+        $and: [{ _id: { $in: unique } }, tenantFilter],
+      })
+      .session(session ?? null)
+      .lean<UserRecord[]>()
+      .exec()
+    if (users.length !== unique.length) {
+      throw new InvalidInputException('One or more assignees are not available in this tenant.')
+    }
+    const byId = new Map(users.map((user) => [user._id.toHexString(), user]))
+    return unique.map((id) => {
+      const user = byId.get(id.toHexString())!
+      return { userId: user._id, fullName: this.getFullName(user) }
+    })
+  }
+
   async getUserDetails(
     actor: UserManagementActor,
     scope: TenantUserScope,
