@@ -1,7 +1,7 @@
 ---
 description: Explores the codebase with read-only Git inspection, drafts summaries, and recommends tests under caller instructions.
 mode: subagent
-model: openai/gpt-6-luna#high
+model: anthropic/claude-haiku-5-5
 permissions:
   - { action: '*', resource: '*', effect: deny }
   - { action: execute, resource: '*', effect: allow }

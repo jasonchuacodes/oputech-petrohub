@@ -1,7 +1,7 @@
 ---
 description: Generates implementation plans from plan or build context and reports ambiguities to the main agent.
 mode: subagent
-model: openai/gpt-6.1-sol#xhigh
+model: anthropic/claude-opus-5-5#xhigh
 permissions:
   - { action: '*', resource: '*', effect: deny }
   - { action: read, resource: '*', effect: allow }
