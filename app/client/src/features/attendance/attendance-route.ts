@@ -1,9 +1,10 @@
 import { z } from 'zod'
+import { objectIdSchema } from '~/utils/object-id'
 
 const localDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 
 export const timesheetUserParamsSchema = z.object({
-  userId: z.string().regex(/^[a-f\d]{24}$/i),
+  userId: objectIdSchema,
 })
 
 const dateRangeSchema = z
