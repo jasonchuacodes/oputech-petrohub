@@ -18,7 +18,7 @@ describe('disposal preview', () => {
     })
 
     expect(preview.readings).toEqual([{ net: '8.000', sales: '80.00' }])
-    expect(preview.complete).toBe(true)
+    expect(preview.disposalsComplete).toBe(true)
   })
 
   it('keeps a zero net disposal complete', () => {
@@ -27,7 +27,7 @@ describe('disposal preview', () => {
     })
 
     expect(preview.readings[0]?.net).toBe('0.000')
-    expect(preview.complete).toBe(true)
+    expect(preview.disposalsComplete).toBe(true)
   })
 
   it.each([
@@ -40,7 +40,20 @@ describe('disposal preview', () => {
     const preview = calculatePreview(report, { disposalReadings: [reading] })
 
     expect(preview.readings).toEqual([{}])
-    expect(preview.complete).toBe(false)
+    expect(preview.disposalsComplete).toBe(false)
+  })
+
+  it('flags assignees and lubricant sales presence', () => {
+    const empty = calculatePreview(report, {})
+    expect(empty.hasAssignees).toBe(false)
+    expect(empty.hasLubricantSales).toBe(false)
+
+    const populated = calculatePreview(report, {
+      assigneeIds: ['user-1'],
+      lubricantSales: [{ amount: '150.00' }],
+    })
+    expect(populated.hasAssignees).toBe(true)
+    expect(populated.hasLubricantSales).toBe(true)
   })
 
   it('formats net volume in liters', () => {

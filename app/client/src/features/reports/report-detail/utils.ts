@@ -9,7 +9,9 @@ export type ReportPreview = {
   pumpSales?: string;
   overShort?: string;
   lubricantSales: string;
-  complete: boolean;
+  disposalsComplete: boolean;
+  hasAssignees: boolean;
+  hasLubricantSales: boolean;
   readings: Array<{ net?: string; sales?: string }>;
 };
 
@@ -18,6 +20,7 @@ type PreviewValues = {
   expenseEntries?: Array<{ amount?: string }>;
   lubricantSales?: Array<{ amount?: string }>;
   disposalReadings?: Array<{ closingReading?: string; calibration?: string }>;
+  assigneeIds?: ReadonlyArray<string | undefined>;
 };
 
 export function cloneFormValues(values: ReportDetailFormValues): ReportDetailFormValues {
@@ -96,12 +99,12 @@ export function calculatePreview(
   const expenses = addAmounts(values.expenseEntries);
   const cashFuelSales = income.plus(expenses);
   const lubricantSales = addAmounts(values.lubricantSales);
-  let complete = Boolean(report.disposals?.readings.length);
+  let disposalsComplete = Boolean(report.disposals?.readings.length);
   const readings = (report.disposals?.readings ?? []).map((reading, index) => {
     try {
       const value = values.disposalReadings?.[index];
       if (value?.closingReading === undefined || value.closingReading === '') {
-        complete = false;
+        disposalsComplete = false;
         return {};
       }
       const closing = new Decimal(value.closingReading);
@@ -116,7 +119,7 @@ export function calculatePreview(
         gross.isNegative() ||
         net.isNegative()
       ) {
-        complete = false;
+        disposalsComplete = false;
         return {};
       }
       return {
@@ -124,11 +127,11 @@ export function calculatePreview(
         sales: net.times(reading.unitPrice).toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toFixed(2),
       };
     } catch {
-      complete = false;
+      disposalsComplete = false;
       return {};
     }
   });
-  const pumpSales = complete
+  const pumpSales = disposalsComplete
     ? readings.reduce((total, reading) => total.plus(reading.sales ?? 0), new Decimal(0))
     : undefined;
   return {
@@ -138,7 +141,9 @@ export function calculatePreview(
     lubricantSales: lubricantSales.toFixed(2),
     pumpSales: pumpSales?.toFixed(2),
     overShort: pumpSales ? cashFuelSales.minus(pumpSales).toFixed(2) : undefined,
-    complete,
+    disposalsComplete,
+    hasAssignees: (values.assigneeIds ?? []).length > 0,
+    hasLubricantSales: (values.lubricantSales ?? []).length > 0,
     readings,
   };
 }

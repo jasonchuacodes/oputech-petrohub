@@ -1,7 +1,7 @@
 'use client';
 
 import { CheckCircle2, FileCog, LoaderCircle, Save, Trash2, Undo2 } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Button } from '~/components/ui/button';
 import { ConfirmationDialog } from '~/components/ui/confirmation-dialog';
 import { Input } from '~/components/ui/input';
@@ -109,6 +109,16 @@ export function ReportEditorDialogs() {
     deleteReason,
     setDeleteReason,
   } = useReportEditor();
+  const [lubricantsVerified, setLubricantsVerified] = useState(false);
+
+  useEffect(() => {
+    if (!submitConfirmation.open) setLubricantsVerified(false);
+  }, [submitConfirmation.open]);
+
+  const canSubmit =
+    preview.disposalsComplete &&
+    preview.hasAssignees &&
+    (preview.hasLubricantSales || lubricantsVerified);
 
   return (
     <>
@@ -142,22 +152,38 @@ export function ReportEditorDialogs() {
         description={`${report.shiftName} · ${formatBusinessDate(report.businessDate)} · ${formatShiftTime(report.interval)}`}
         icon={CheckCircle2}
         confirmText="Submit report"
-        disabled={!preview.complete}
+        disabled={!canSubmit}
         loading={submitReportPending}
         onClose={submitConfirmation.onClose}
         onConfirm={() => void submit()}
       >
         <SummaryCard compact />
-        {!preview.complete && (
+        {!preview.disposalsComplete && (
           <p className="mt-3 text-sm text-destructive">
             Complete every disposal reading before submitting.
           </p>
+        )}
+        {!preview.hasAssignees && (
+          <p className="mt-3 text-sm text-destructive">
+            Assign at least one employee before submitting.
+          </p>
+        )}
+        {!preview.hasLubricantSales && (
+          <label className="mt-3 flex items-start gap-2 text-sm text-text-heading">
+            <input
+              type="checkbox"
+              className="mt-0.5 size-4"
+              checked={lubricantsVerified}
+              onChange={(event) => setLubricantsVerified(event.target.checked)}
+            />
+            <span>Confirm there were no lubricant sales this shift.</span>
+          </label>
         )}
       </ConfirmationDialog>
       <ConfirmationDialog
         open={deleteConfirmation.open}
         title="Delete report?"
-        description="The report will be marked revoked. Submitted pump readings and lubricant stock movements will be rolled back."
+        description="Marks the report revoked and rolls back pump readings and lubricant stock."
         icon={Trash2}
         variant="danger"
         confirmText="Delete report"
