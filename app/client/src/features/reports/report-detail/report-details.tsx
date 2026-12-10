@@ -130,7 +130,8 @@ function buildAssigneeOptions(
 function RemarksSection() {
   const {
     report,
-    remarksEditable,
+    administrator,
+    reportOwner,
     remarks,
     setRemarks,
     remarksDirty,
@@ -141,6 +142,9 @@ function RemarksSection() {
     saveRemarks,
     editingSubmittedActive,
   } = useReportEditor();
+  const canEdit =
+    (administrator && report.status !== 'revoked') ||
+    (report.status === 'draft' && reportOwner);
 
   return (
     <section>
@@ -150,7 +154,7 @@ function RemarksSection() {
         </h2>
       </div>
       <div className="rounded-md bg-card p-4 shadow-card">
-        {remarksEditable ? (
+        {canEdit ? (
           <>
             <Textarea
               aria-label="Report remarks"

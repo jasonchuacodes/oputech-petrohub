@@ -33,7 +33,7 @@ function deleteDisabledReason(report: {
 export function ReportActionsMenu() {
   const {
     report,
-    canEdit,
+    editingSubmitted,
     canDelete,
     administrator,
     reportOwner,
@@ -45,7 +45,7 @@ export function ReportActionsMenu() {
   } = useReportEditor();
   const desktop = useMediaQuery(desktopMediaQuery);
 
-  const showEdit = canEdit && !isEditing;
+  const showEdit = editingSubmitted && !isEditing;
   const showDelete = administrator || reportOwner;
   if (!showEdit && !showDelete) return null;
 
@@ -118,7 +118,7 @@ function FooterBar({ children }: { children: ReactNode }) {
 
 export function ReportEditorFooter() {
   const {
-    isEditing,
+    editableDraft,
     report,
     pending,
     isValid,
@@ -130,8 +130,6 @@ export function ReportEditorFooter() {
     discardChanges,
     saveChangesPending,
   } = useReportEditor();
-
-  if (!isEditing) return null;
 
   if (editingSubmittedActive) {
     return (
@@ -168,6 +166,8 @@ export function ReportEditorFooter() {
     );
   }
 
+  if (!editableDraft) return null;
+
   return (
     <FooterBar>
       <Button
@@ -195,7 +195,7 @@ export function ReportEditorDialogs() {
   const {
     preview,
     report,
-    canEdit,
+    editingSubmitted,
     canDelete,
     administrator,
     reportOwner,
@@ -212,7 +212,7 @@ export function ReportEditorDialogs() {
     setDeleteReason,
   } = useReportEditor();
   const [lubricantsVerified, setLubricantsVerified] = useState(false);
-  const showEdit = canEdit && !isEditing;
+  const showEdit = editingSubmitted && !isEditing;
   const showDelete = administrator || reportOwner;
   const deleteBlockedReason = deleteDisabledReason(report);
 

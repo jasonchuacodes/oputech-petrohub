@@ -106,11 +106,10 @@ function useReportEditorState({
     report.status !== 'revoked' &&
     !report.legacy &&
     !report.disposals?.successorBatchId;
-  const editing = canEdit && isEditing;
-  const editingDraft = editableDraft && isEditing;
+  const editing = editableDraft || (editingSubmitted && isEditing);
+  const editingDraft = editableDraft;
   const editingSubmittedActive = editingSubmitted && isEditing;
   const readingsEditable = editing && !readingsLocked;
-  const remarksEditable = isEditing && canEditRemarks;
   const startEditing = () => {
     if (!canEdit) return;
     reportActions.onClose();
@@ -315,7 +314,6 @@ function useReportEditorState({
   useEffect(() => {
     if (
       !editableDraft ||
-      !isEditing ||
       !hasUnsavedChanges ||
       !isValid ||
       saveFailed ||
@@ -328,7 +326,6 @@ function useReportEditorState({
     return () => window.clearTimeout(timer);
   }, [
     editableDraft,
-    isEditing,
     hasUnsavedChanges,
     isValid,
     pending,
@@ -467,8 +464,8 @@ function useReportEditorState({
     canEdit,
     canEditReadings,
     readingsLocked,
+    editableDraft,
     editingSubmitted,
-    canEditRemarks,
     canDelete,
     administrator,
     reportOwner,
@@ -477,7 +474,6 @@ function useReportEditorState({
     editingDraft,
     editingSubmittedActive,
     readingsEditable,
-    remarksEditable,
     startEditing,
     stopEditing,
     hasChanges,

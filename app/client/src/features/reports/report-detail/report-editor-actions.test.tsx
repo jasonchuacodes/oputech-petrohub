@@ -10,13 +10,17 @@ vi.mock('./report-editor-context', () => ({
 
 function renderFooter(overrides: Record<string, unknown> = {}) {
   mocks.editor = {
-    isEditing: true,
+    editableDraft: true,
     editingSubmittedActive: false,
     report: { stale: false },
     pending: false,
     isValid: true,
     saveReportPending: false,
     submitConfirmation: { onOpen: vi.fn() },
+    hasChanges: false,
+    saveChanges: vi.fn(),
+    discardChanges: vi.fn(),
+    saveChangesPending: false,
     ...overrides,
   }
 
@@ -24,10 +28,17 @@ function renderFooter(overrides: Record<string, unknown> = {}) {
 }
 
 describe('ReportEditorFooter', () => {
-  it('renders nothing when not in editing mode', () => {
-    const html = renderFooter({ isEditing: false })
+  it('renders nothing for read-only viewers', () => {
+    const html = renderFooter({ editableDraft: false })
 
     expect(html).toBe('')
+  })
+
+  it('renders Review and submit for a draft on load', () => {
+    const html = renderFooter()
+
+    expect(html).toContain('Review and submit')
+    expect(html).toContain('lucide-circle-check')
   })
 
   it('keeps review and submit enabled while a draft is saving', () => {
@@ -51,5 +62,16 @@ describe('ReportEditorFooter', () => {
     const html = renderFooter({ pending: true })
 
     expect(html).toContain(' disabled=""')
+  })
+
+  it('renders Discard / Save changes for the submitted correction flow', () => {
+    const html = renderFooter({
+      editableDraft: false,
+      editingSubmittedActive: true,
+      hasChanges: true,
+    })
+
+    expect(html).toContain('Discard')
+    expect(html).toContain('Save changes')
   })
 })
