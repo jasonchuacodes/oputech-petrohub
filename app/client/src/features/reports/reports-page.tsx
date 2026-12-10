@@ -1,6 +1,6 @@
 'use client';
 
-import { ChevronRight, Eye, MoreVertical, Plus, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, Eye, ListFilter, MoreVertical, Plus, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useMemo, useState } from 'react';
@@ -8,7 +8,7 @@ import { toast } from 'sonner';
 import { Button } from '~/components/ui/button';
 import { ConfirmationDialog } from '~/components/ui/confirmation-dialog';
 import { DataTable, type DataTableColumn } from '~/components/ui/data-table';
-import { DateRangePicker } from '~/components/ui/date-range-picker';
+import { DateRangePicker, formatIndicatorDate } from '~/components/ui/date-range-picker';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -17,7 +17,11 @@ import {
 } from '~/components/ui/dropdown-menu';
 import { Input } from '~/components/ui/input';
 import { PageHeader } from '~/components/ui/page-header';
-import { SheetMultiSelect, type SheetMultiSelectOption } from '~/components/ui/sheet-multi-select';
+import {
+  SheetMultiSelect,
+  summarize,
+  type SheetMultiSelectOption,
+} from '~/components/ui/sheet-multi-select';
 import { Spinner } from '~/components/ui/spinner';
 import type { ReportStatus, ReportsQuery } from '~/generated/graphql';
 import { cn } from '~/utils/cn';
@@ -116,11 +120,22 @@ function TenantReportsPage({ access }: { access: TenantAccess }) {
   };
   const hasActiveFilters =
     !isDefaultStatuses(statuses) || (administrator && !isDefaultRange(range, timezone));
+  const filterSummary = useMemo(() => {
+    const parts: string[] = [];
+    if (!isDefaultStatuses(statuses)) {
+      parts.push(summarize(statusOptions, statuses));
+    }
+    if (administrator && !isDefaultRange(range, timezone)) {
+      parts.push(`${formatIndicatorDate(range.startDate)} – ${formatIndicatorDate(range.endDate)}`);
+    }
+    return parts.join(' · ');
+  }, [statuses, range, administrator, timezone]);
   const detailRange: ReportsDateRange | undefined =
     administrator && !isDefaultRange(range, timezone) ? range : undefined;
   const detailHref = (reportId: string) => reportDetailHref(reportId, detailRange);
   const [creating, setCreating] = useState(false);
   const [deletingReportId, setDeletingReportId] = useState<string>();
+  const [filtersOpen, setFiltersOpen] = useState(hasActiveFilters);
   const prefetchReport = useReportDetailPrefetch(access.tenant.id);
   const reports = useReportsQuery(access.tenant.id, reportsPageInput(range, administrator, statuses));
   const items = reports.data?.items ?? [];
@@ -203,33 +218,63 @@ function TenantReportsPage({ access }: { access: TenantAccess }) {
         }
       />
       <div className="flex flex-col gap-2">
-        <section
-          aria-label="Report filters"
-          className="flex min-h-12 flex-wrap items-center justify-between gap-x-4"
-        >
-          <SheetMultiSelect
-            label="Status"
-            title="Filter reports by status"
-            options={statusOptions}
-            value={statuses}
-            onValueChange={changeStatuses}
-          />
-          <div className="ml-auto flex items-center gap-2">
-            {hasActiveFilters && (
-              <Button type="button" variant="ghost" size="sm" onClick={clearFilters}>
-                Clear filters
-              </Button>
-            )}
-            {administrator && (
-              <DateRangePicker
-                startDate={range.startDate}
-                endDate={range.endDate}
-                timezone={timezone}
-                disabled={reports.isFetching}
-                onApply={(startDate, endDate) => changeRange({ startDate, endDate })}
+        <section aria-label="Report filters" className="flex flex-col gap-2">
+          <button
+            type="button"
+            aria-expanded={filtersOpen}
+            aria-controls="report-filters-panel"
+            onClick={() => setFiltersOpen((open) => !open)}
+            className="inline-flex min-h-11 w-fit items-center gap-2 rounded-sm px-1 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/30"
+          >
+            <ListFilter aria-hidden="true" className="size-4 text-text-secondary" />
+            <span className="text-sm text-text-heading">
+              <span className="text-text-tertiary">Filters</span>
+              {filterSummary && (
+                <span className="ml-1 font-medium">: {filterSummary}</span>
+              )}
+            </span>
+            <ChevronDown
+              aria-hidden="true"
+              className={cn(
+                'size-4 text-text-secondary transition-transform',
+                filtersOpen && 'rotate-180',
+              )}
+            />
+          </button>
+          {filtersOpen && (
+            <div
+              id="report-filters-panel"
+              className="flex flex-col gap-3 rounded-md bg-card p-3 shadow-card wide:flex-row wide:items-center wide:gap-4"
+            >
+              <SheetMultiSelect
+                label="Status"
+                title="Filter reports by status"
+                options={statusOptions}
+                value={statuses}
+                onValueChange={changeStatuses}
               />
-            )}
-          </div>
+              {administrator && (
+                <DateRangePicker
+                  startDate={range.startDate}
+                  endDate={range.endDate}
+                  timezone={timezone}
+                  disabled={reports.isFetching}
+                  onApply={(startDate, endDate) => changeRange({ startDate, endDate })}
+                />
+              )}
+              {hasActiveFilters && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="wide:ml-auto"
+                  onClick={clearFilters}
+                >
+                  Clear filters
+                </Button>
+              )}
+            </div>
+          )}
         </section>
 
         {reports.isPending && (

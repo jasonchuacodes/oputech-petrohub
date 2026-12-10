@@ -235,7 +235,7 @@ function fromCalendarDate(date: Date): string {
   return `${year}-${month}-${day}`
 }
 
-function formatIndicatorDate(date: string): string {
+export function formatIndicatorDate(date: string): string {
   if (!date) return '—'
   const [year, month, day] = date.split('-')
   return `${month}/${day}/${year}`
