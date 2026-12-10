@@ -1,6 +1,6 @@
 'use client';
 
-import { ChevronRight, Eye, MoreVertical, Plus, Trash2 } from 'lucide-react';
+import { ChevronRight, Eye, MoreVertical, Plus, Trash2, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useMemo, useState } from 'react';
@@ -27,7 +27,8 @@ import { useActiveTenant } from '../layout/use-active-tenant';
 import { useReportDetailPrefetch } from '../layout/navigation-prefetch';
 import type { TenantAccess } from '../tenants/tenants.queries';
 import { CreateReportSheet } from './create-report-sheet';
-import { currentReportMonth } from './report-date-range';
+import { isDefaultRange, rangeFromParams, type ReportDateRange } from './report-date-range';
+import { reportDetailHref, type ReportsDateRange } from './reports-route';
 import { formatMoney } from './report-detail/utils';
 import {
   defaultReportStatuses,
@@ -74,16 +75,50 @@ function TenantReportsPage({ access }: { access: TenantAccess }) {
   const searchParams = useSearchParams();
   const statusParam = searchParams.get('status');
   const statuses = useMemo(() => statusesFromParam(statusParam), [statusParam]);
-  const changeStatuses = (next: ReportStatus[]) => {
+  const timezone = access.tenant.timezone;
+  const startParam = searchParams.get('start');
+  const endParam = searchParams.get('end');
+  const range = useMemo(
+    () => rangeFromParams(startParam, endParam, timezone),
+    [startParam, endParam, timezone],
+  );
+  const session = useSessionQuery();
+  const administrator = access.role === 'admin' || access.role === 'superadmin';
+  const updateParams = (mutate: (params: URLSearchParams) => void) => {
     const params = new URLSearchParams(searchParams.toString());
-    if (isDefaultStatuses(next)) params.delete('status');
-    else params.set('status', next.join(','));
+    mutate(params);
     const query = params.toString();
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
   };
-  const session = useSessionQuery();
-  const administrator = access.role === 'admin' || access.role === 'superadmin';
-  const [range, setRange] = useState(() => currentReportMonth(access.tenant.timezone));
+  const changeStatuses = (next: ReportStatus[]) => {
+    updateParams((params) => {
+      if (isDefaultStatuses(next)) params.delete('status');
+      else params.set('status', next.join(','));
+    });
+  };
+  const changeRange = (next: ReportDateRange) => {
+    updateParams((params) => {
+      if (isDefaultRange(next, timezone)) {
+        params.delete('start');
+        params.delete('end');
+      } else {
+        params.set('start', next.startDate);
+        params.set('end', next.endDate);
+      }
+    });
+  };
+  const clearFilters = () => {
+    updateParams((params) => {
+      params.delete('status');
+      params.delete('start');
+      params.delete('end');
+    });
+  };
+  const hasActiveFilters =
+    !isDefaultStatuses(statuses) || (administrator && !isDefaultRange(range, timezone));
+  const detailRange: ReportsDateRange | undefined =
+    administrator && !isDefaultRange(range, timezone) ? range : undefined;
+  const detailHref = (reportId: string) => reportDetailHref(reportId, detailRange);
   const [creating, setCreating] = useState(false);
   const [deletingReportId, setDeletingReportId] = useState<string>();
   const prefetchReport = useReportDetailPrefetch(access.tenant.id);
@@ -102,7 +137,7 @@ function TenantReportsPage({ access }: { access: TenantAccess }) {
           className="rounded-sm font-medium text-text-heading underline-offset-4 outline-none hover:text-primary hover:underline focus-visible:ring-3 focus-visible:ring-ring/30"
           onFocus={() => prefetchReport(report.id)}
           onPointerEnter={() => prefetchReport(report.id)}
-          onClick={() => router.push(`/report/${report.id}`)}
+          onClick={() => router.push(detailHref(report.id))}
         >
           {report.businessDate}
         </button>
@@ -147,7 +182,7 @@ function TenantReportsPage({ access }: { access: TenantAccess }) {
           role={access.role}
           userId={userId}
           onIntent={() => prefetchReport(report.id)}
-          onView={() => router.push(`/report/${report.id}`)}
+          onView={() => router.push(detailHref(report.id))}
           onDelete={() => setDeletingReportId(report.id)}
         />
       ),
@@ -179,15 +214,22 @@ function TenantReportsPage({ access }: { access: TenantAccess }) {
             value={statuses}
             onValueChange={changeStatuses}
           />
-          {administrator && (
-            <DateRangePicker
-              startDate={range.startDate}
-              endDate={range.endDate}
-              timezone={access.tenant.timezone}
-              disabled={reports.isFetching}
-              onApply={(startDate, endDate) => setRange({ startDate, endDate })}
-            />
-          )}
+          <div className="ml-auto flex items-center gap-2">
+            {hasActiveFilters && (
+              <Button type="button" variant="ghost" size="sm" onClick={clearFilters}>
+                Clear filters
+              </Button>
+            )}
+            {administrator && (
+              <DateRangePicker
+                startDate={range.startDate}
+                endDate={range.endDate}
+                timezone={timezone}
+                disabled={reports.isFetching}
+                onApply={(startDate, endDate) => changeRange({ startDate, endDate })}
+              />
+            )}
+          </div>
         </section>
 
         {reports.isPending && (
@@ -209,7 +251,7 @@ function TenantReportsPage({ access }: { access: TenantAccess }) {
               {items.map((report) => (
                 <Link
                   key={report.id}
-                  href={`/report/${report.id}`}
+                  href={detailHref(report.id)}
                   prefetch
                   onFocus={() => prefetchReport(report.id)}
                   onPointerEnter={() => prefetchReport(report.id)}

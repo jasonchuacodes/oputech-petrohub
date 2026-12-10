@@ -6,6 +6,7 @@ import { PageHeader } from '~/components/ui/page-header';
 import { SectionTabs, type SectionTabOption } from '~/components/ui/section-tabs';
 import { formatBusinessDate, formatShiftTime } from '../create-report-sheet';
 import type { ReportDetailRecord } from '../reports.queries';
+import { reportsListHref, type ReportsDateRange } from '../reports-route';
 import { ReportDisposalsPanel } from './report-disposals';
 import { ReportDetailsPanel } from './report-details';
 import { ReportLubricantsPanel } from './report-lubricants';
@@ -18,6 +19,7 @@ type ReportEditorProps = {
   tenantId: string;
   userId?: string;
   role: 'member' | 'admin' | 'superadmin';
+  initialRange?: ReportsDateRange;
 };
 
 type ReportTab = 'detail' | 'lubricants' | 'disposals';
@@ -38,15 +40,15 @@ const reportTabs = [
   },
 ] as const satisfies readonly SectionTabOption<ReportTab>[];
 
-export function ReportEditor(props: ReportEditorProps) {
+export function ReportEditor({ initialRange, ...props }: ReportEditorProps) {
   return (
     <ReportEditorProvider {...props}>
-      <ReportEditorLayout />
+      <ReportEditorLayout backHref={reportsListHref(initialRange)} />
     </ReportEditorProvider>
   );
 }
 
-function ReportEditorLayout() {
+function ReportEditorLayout({ backHref }: { backHref: string }) {
   const { report, tab, setTab, actionError, canDelete, pending, reportActions, lubricantSaleEditor } =
     useReportEditor();
 
@@ -66,7 +68,7 @@ function ReportEditorLayout() {
               </span>
             </>
           }
-          backHref="/report"
+          backHref={backHref}
           backLabel="Back to reports"
           action={
             canDelete ? (

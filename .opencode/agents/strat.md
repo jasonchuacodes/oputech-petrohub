@@ -1,7 +1,7 @@
 ---
 description: Generates implementation plans from plan or build context and reports ambiguities to the main agent.
 mode: subagent
-model: anthropic/claude-opus-5-5#xhigh
+model: claude-agent/claude-opus-4-7
 permissions:
   - { action: '*', resource: '*', effect: deny }
   - { action: read, resource: '*', effect: allow }

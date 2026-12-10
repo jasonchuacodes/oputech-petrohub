@@ -6,9 +6,16 @@ import { Spinner } from '~/components/ui/spinner';
 import { useSessionQuery } from '../../auth/auth.queries';
 import { useActiveTenant } from '../../layout/use-active-tenant';
 import { useReportQuery } from '../reports.queries';
+import type { ReportsDateRange } from '../reports-route';
 import { ReportEditor } from './report-editor';
 
-export function ReportDetailPage({ reportId }: { reportId: string }) {
+export function ReportDetailPage({
+  reportId,
+  initialRange,
+}: {
+  reportId: string;
+  initialRange?: ReportsDateRange;
+}) {
   const access = useActiveTenant();
   const reportQuery = useReportQuery(access.tenant.id, reportId);
   const session = useSessionQuery();
@@ -39,6 +46,7 @@ export function ReportDetailPage({ reportId }: { reportId: string }) {
       tenantId={access.tenant.id}
       userId={session.data?.user.id}
       role={access.role}
+      initialRange={initialRange}
     />
   );
 }
