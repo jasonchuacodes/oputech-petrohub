@@ -17,7 +17,7 @@ import { ReportSummaryRows } from './report-summary-rows';
 import { formatMoney } from './utils';
 
 export function ReportDetailsPanel() {
-  const { canEdit, financialEntryEditor, financialEntryTarget, closeFinancialEntry } =
+  const { editing, financialEntryEditor, financialEntryTarget, closeFinancialEntry } =
     useReportEditor();
 
   return (
@@ -28,7 +28,7 @@ export function ReportDetailsPanel() {
       className="mt-5 flex flex-col gap-5 pb-5"
     >
       <SummaryCard />
-      {canEdit && <FinancialShortcuts />}
+      {editing && <FinancialShortcuts />}
       <AssigneesSection />
       <FinancialSection kind="income" />
       <FinancialSection kind="expense" />
@@ -46,11 +46,11 @@ export function ReportDetailsPanel() {
 }
 
 function AssigneesSection() {
-  const { canEdit, form, report, tenantId, pending } = useReportEditor();
+  const { editing, form, report, tenantId, pending } = useReportEditor();
   const tenantMembers = useTenantMembersQuery(tenantId);
   const assigneeIds = useWatch({ control: form.control, name: 'assigneeIds' }) ?? [];
 
-  if (!canEdit) {
+  if (!editing) {
     return (
       <section>
         <div className="flex min-h-10 items-center">
@@ -130,7 +130,7 @@ function buildAssigneeOptions(
 function RemarksSection() {
   const {
     report,
-    canEditRemarks,
+    remarksEditable,
     remarks,
     setRemarks,
     remarksDirty,
@@ -139,7 +139,7 @@ function RemarksSection() {
     remarksPending,
     pending,
     saveRemarks,
-    editingSubmitted,
+    editingSubmittedActive,
   } = useReportEditor();
 
   return (
@@ -150,7 +150,7 @@ function RemarksSection() {
         </h2>
       </div>
       <div className="rounded-md bg-card p-4 shadow-card">
-        {canEditRemarks ? (
+        {remarksEditable ? (
           <>
             <Textarea
               aria-label="Report remarks"
@@ -165,7 +165,7 @@ function RemarksSection() {
               <span className={cn('text-xs text-text-tertiary', !remarksValid && 'text-destructive')}>
                 {remarksError ?? `${remarks.length}/1,000 characters`}
               </span>
-              {!editingSubmitted && (
+              {!editingSubmittedActive && (
                 <Button
                   type="button"
                   variant="outline"
@@ -239,7 +239,7 @@ type EntryField = {
 };
 
 function FinancialSection({ kind }: { kind: 'income' | 'expense' }) {
-  const { canEdit, form, income, expenses, preview, report, openFinancialEntry } =
+  const { editing, form, income, expenses, preview, report, openFinancialEntry } =
     useReportEditor();
   const title = kind === 'income' ? 'Income' : 'Expense';
   const fieldArray = kind === 'income' ? income : expenses;
@@ -267,7 +267,7 @@ function FinancialSection({ kind }: { kind: 'income' | 'expense' }) {
       <div className="overflow-hidden rounded-md bg-card px-4 shadow-card">
         {visibleFields.map(({ field, index }) => {
           const recurring = kind === 'income' && Boolean(field.recurringIncomeFieldId);
-          return canEdit ? (
+          return editing ? (
             <div
               key={field.fieldKey}
               className={cn(
@@ -339,7 +339,7 @@ function FinancialSection({ kind }: { kind: 'income' | 'expense' }) {
         {visibleFields.length === 0 && (
           <p className="py-4 text-sm text-text-tertiary">No {kind} entries.</p>
         )}
-        {canEdit && (
+        {editing && (
           <button
             type="button"
             className="flex min-h-12 w-full items-center gap-2 border-b border-border/60 text-sm font-medium text-status-success"

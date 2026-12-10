@@ -8,7 +8,7 @@ import { useReportEditor } from './report-editor-context'
 import { formatMoney } from './utils'
 
 export function ReportLubricantsPanel() {
-  const { canEdit, lubricants, openLubricantSale, preview } = useReportEditor()
+  const { editing, lubricants, openLubricantSale, preview } = useReportEditor()
   const [actionIndex, setActionIndex] = useState<number>()
   const actionSale = actionIndex === undefined ? undefined : lubricants.fields[actionIndex]
 
@@ -40,13 +40,13 @@ export function ReportLubricantsPanel() {
                 <span className="shrink-0 text-sm font-semibold tabular-nums text-text-heading">
                   {formatMoney(sale.amount)}
                 </span>
-                {canEdit && (
+                {editing && (
                   <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-text-tertiary" />
                 )}
               </>
             )
 
-            return canEdit ? (
+            return editing ? (
               <button
                 key={sale.fieldKey}
                 type="button"
@@ -69,7 +69,7 @@ export function ReportLubricantsPanel() {
             <p className="py-5 text-sm text-text-tertiary">No lubricant sales recorded.</p>
           )}
 
-          {canEdit && (
+          {editing && (
             <button
               type="button"
               className="flex min-h-12 w-full items-center gap-2 border-b border-border/60 text-sm font-medium text-status-success"

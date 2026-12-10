@@ -10,7 +10,8 @@ vi.mock('./report-editor-context', () => ({
 
 function renderFooter(overrides: Record<string, unknown> = {}) {
   mocks.editor = {
-    canEdit: true,
+    isEditing: true,
+    editingSubmittedActive: false,
     report: { stale: false },
     pending: false,
     isValid: true,
@@ -23,6 +24,12 @@ function renderFooter(overrides: Record<string, unknown> = {}) {
 }
 
 describe('ReportEditorFooter', () => {
+  it('renders nothing when not in editing mode', () => {
+    const html = renderFooter({ isEditing: false })
+
+    expect(html).toBe('')
+  })
+
   it('keeps review and submit enabled while a draft is saving', () => {
     const html = renderFooter({ saveReportPending: true })
 

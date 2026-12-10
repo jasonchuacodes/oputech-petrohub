@@ -50,10 +50,9 @@ describe('DisposalReadingSheet', () => {
         watch: () => values,
         setValue: vi.fn(),
       },
-      canEdit: true,
-      canEditReadings: true,
+      readingsEditable: true,
       readingsLocked: false,
-      editingSubmitted: false,
+      editingSubmittedActive: false,
       submitReportPending: false,
       deleteReportPending: false,
       actionError: undefined,
@@ -93,10 +92,9 @@ describe('DisposalReadingSheet', () => {
   it('shows submitted readings as locked when newer reports depend on them', () => {
     mocks.editor = {
       ...(mocks.editor as object),
-      canEdit: true,
-      canEditReadings: false,
+      readingsEditable: false,
       readingsLocked: true,
-      editingSubmitted: true,
+      editingSubmittedActive: true,
     }
 
     const html = renderToStaticMarkup(

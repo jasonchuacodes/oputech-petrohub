@@ -1,14 +1,110 @@
 'use client';
 
-import { CheckCircle2, FileCog, LoaderCircle, Save, Trash2, Undo2 } from 'lucide-react';
+import { CheckCircle2, FileCog, LoaderCircle, MoreVertical, Pencil, Save, Trash2, Undo2 } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Button } from '~/components/ui/button';
 import { ConfirmationDialog } from '~/components/ui/confirmation-dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '~/components/ui/dropdown-menu';
 import { Input } from '~/components/ui/input';
 import { Sheet } from '~/components/ui/sheet';
+import { useMediaQuery } from '~/hooks/useMediaQuery';
 import { formatBusinessDate, formatShiftTime } from '../create-report-sheet';
 import { SummaryCard } from './report-details';
 import { useReportEditor } from './report-editor-context';
+
+const desktopMediaQuery = '(min-width: 75rem)';
+
+function deleteDisabledReason(report: {
+  status: string;
+  legacy: boolean;
+  disposals?: { successorBatchId?: string | null } | null;
+}): string | undefined {
+  if (report.status === 'revoked') return 'This report is already revoked.';
+  if (report.legacy) return 'Legacy reports cannot be deleted.';
+  if (report.disposals?.successorBatchId) return 'A later report depends on these readings.';
+  return undefined;
+}
+
+export function ReportActionsMenu() {
+  const {
+    report,
+    canEdit,
+    canDelete,
+    administrator,
+    reportOwner,
+    isEditing,
+    pending,
+    reportActions,
+    deleteConfirmation,
+    startEditing,
+  } = useReportEditor();
+  const desktop = useMediaQuery(desktopMediaQuery);
+
+  const showEdit = canEdit && !isEditing;
+  const showDelete = administrator || reportOwner;
+  if (!showEdit && !showDelete) return null;
+
+  const deleteReason = deleteDisabledReason(report);
+  const onDelete = () => {
+    reportActions.onClose();
+    deleteConfirmation.onOpen();
+  };
+
+  if (desktop) {
+    return (
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label="Report actions"
+            title="Report actions"
+            disabled={pending}
+          >
+            <MoreVertical aria-hidden="true" className="size-5" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          {showEdit && (
+            <DropdownMenuItem onSelect={() => startEditing()}>
+              <Pencil aria-hidden="true" /> Edit report
+            </DropdownMenuItem>
+          )}
+          {showDelete && (
+            <DropdownMenuItem
+              variant="destructive"
+              disabled={!canDelete}
+              title={deleteReason}
+              onSelect={onDelete}
+            >
+              <Trash2 aria-hidden="true" /> Delete report
+            </DropdownMenuItem>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    );
+  }
+
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon"
+      aria-label="Report actions"
+      title="Report actions"
+      disabled={pending}
+      onClick={reportActions.onOpen}
+    >
+      <MoreVertical aria-hidden="true" className="size-5" />
+    </Button>
+  );
+}
 
 function FooterBar({ children }: { children: ReactNode }) {
   return (
@@ -22,22 +118,22 @@ function FooterBar({ children }: { children: ReactNode }) {
 
 export function ReportEditorFooter() {
   const {
-    canEdit,
+    isEditing,
     report,
     pending,
     isValid,
     saveReportPending,
     submitConfirmation,
-    editingSubmitted,
+    editingSubmittedActive,
     hasChanges,
     saveChanges,
     discardChanges,
     saveChangesPending,
   } = useReportEditor();
 
-  if (!canEdit) return null;
+  if (!isEditing) return null;
 
-  if (editingSubmitted) {
+  if (editingSubmittedActive) {
     return (
       <FooterBar>
         <Button
@@ -99,17 +195,26 @@ export function ReportEditorDialogs() {
   const {
     preview,
     report,
+    canEdit,
+    canDelete,
+    administrator,
+    reportOwner,
+    isEditing,
     reportActions,
     submitConfirmation,
     deleteConfirmation,
     submitReportPending,
     deleteReportPending,
+    startEditing,
     submit,
     remove,
     deleteReason,
     setDeleteReason,
   } = useReportEditor();
   const [lubricantsVerified, setLubricantsVerified] = useState(false);
+  const showEdit = canEdit && !isEditing;
+  const showDelete = administrator || reportOwner;
+  const deleteBlockedReason = deleteDisabledReason(report);
 
   useEffect(() => {
     if (!submitConfirmation.open) setLubricantsVerified(false);
@@ -130,20 +235,34 @@ export function ReportEditorDialogs() {
         manageFocus
         onClose={reportActions.onClose}
       >
-        <div className="px-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
-          <Button
-            type="button"
-            variant="destructive"
-            className="w-full"
-            disabled={deleteReportPending}
-            onClick={() => {
-              reportActions.onClose();
-              deleteConfirmation.onOpen();
-            }}
-          >
-            <Trash2 aria-hidden="true" />
-            Delete report
-          </Button>
+        <div className="flex flex-col gap-2 px-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
+          {showEdit && (
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full"
+              onClick={() => startEditing()}
+            >
+              <Pencil aria-hidden="true" />
+              Edit report
+            </Button>
+          )}
+          {showDelete && (
+            <Button
+              type="button"
+              variant="destructive"
+              className="w-full"
+              disabled={!canDelete || deleteReportPending}
+              title={deleteBlockedReason}
+              onClick={() => {
+                reportActions.onClose();
+                deleteConfirmation.onOpen();
+              }}
+            >
+              <Trash2 aria-hidden="true" />
+              Delete report
+            </Button>
+          )}
         </div>
       </Sheet>
       <ConfirmationDialog

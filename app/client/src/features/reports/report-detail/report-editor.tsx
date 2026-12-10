@@ -1,7 +1,6 @@
 'use client';
 
-import { CircleAlert, MoreVertical } from 'lucide-react';
-import { Button } from '~/components/ui/button';
+import { CircleAlert } from 'lucide-react';
 import { PageHeader } from '~/components/ui/page-header';
 import { SectionTabs, type SectionTabOption } from '~/components/ui/section-tabs';
 import { formatBusinessDate, formatShiftTime } from '../create-report-sheet';
@@ -11,7 +10,11 @@ import { ReportDisposalsPanel } from './report-disposals';
 import { ReportDetailsPanel } from './report-details';
 import { ReportLubricantsPanel } from './report-lubricants';
 import { LubricantSaleSheet } from './lubricant-sale-sheet';
-import { ReportEditorDialogs, ReportEditorFooter } from './report-editor-actions';
+import {
+  ReportActionsMenu,
+  ReportEditorDialogs,
+  ReportEditorFooter,
+} from './report-editor-actions';
 import { ReportEditorProvider, useReportEditor } from './report-editor-context';
 
 type ReportEditorProps = {
@@ -49,8 +52,7 @@ export function ReportEditor({ initialRange, ...props }: ReportEditorProps) {
 }
 
 function ReportEditorLayout({ backHref }: { backHref: string }) {
-  const { report, tab, setTab, actionError, canDelete, pending, reportActions, lubricantSaleEditor } =
-    useReportEditor();
+  const { report, tab, setTab, actionError, lubricantSaleEditor } = useReportEditor();
 
   return (
     <div className="flex min-h-full w-full flex-col">
@@ -70,21 +72,7 @@ function ReportEditorLayout({ backHref }: { backHref: string }) {
           }
           backHref={backHref}
           backLabel="Back to reports"
-          action={
-            canDelete ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                aria-label="Report actions"
-                title="Report actions"
-                disabled={pending}
-                onClick={reportActions.onOpen}
-              >
-                <MoreVertical aria-hidden="true" className="size-5" />
-              </Button>
-            ) : undefined
-          }
+          action={<ReportActionsMenu />}
         />
 
         <ReportNotices />
@@ -115,7 +103,7 @@ function ReportEditorLayout({ backHref }: { backHref: string }) {
 }
 
 function ReportNotices() {
-  const { report, canEdit, editingSubmitted } = useReportEditor();
+  const { report, canEdit, editingSubmittedActive } = useReportEditor();
 
   return (
     <>
@@ -135,7 +123,7 @@ function ReportNotices() {
           Draft by {report.creatorName} — only they or an admin can edit.
         </div>
       )}
-      {editingSubmitted && (
+      {editingSubmittedActive && (
         <div className="mt-4 flex gap-2 rounded-md bg-muted p-3 text-sm text-text-secondary">
           <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-text-secondary" />
           <span>Editing this report — save to keep changes.</span>

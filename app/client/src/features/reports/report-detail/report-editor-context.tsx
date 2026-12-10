@@ -62,6 +62,7 @@ function useReportEditorState({
   const reportRef = useRef(report);
   const savedRemarksRef = useRef(report.remarks);
   const [tab, setTab] = useState<'detail' | 'lubricants' | 'disposals'>('detail');
+  const [isEditing, setIsEditing] = useState(false);
   const submitConfirmation = useDisclosure();
   const reportActions = useDisclosure();
   const deleteConfirmation = useDisclosure();
@@ -105,6 +106,17 @@ function useReportEditorState({
     report.status !== 'revoked' &&
     !report.legacy &&
     !report.disposals?.successorBatchId;
+  const editing = canEdit && isEditing;
+  const editingDraft = editableDraft && isEditing;
+  const editingSubmittedActive = editingSubmitted && isEditing;
+  const readingsEditable = editing && !readingsLocked;
+  const remarksEditable = isEditing && canEditRemarks;
+  const startEditing = () => {
+    if (!canEdit) return;
+    reportActions.onClose();
+    setIsEditing(true);
+  };
+  const stopEditing = () => setIsEditing(false);
   const form = useForm<ReportDetailFormValues>({
     resolver: zodResolver(reportDetailFormSchema),
     defaultValues: toFormValues(report),
@@ -280,6 +292,7 @@ function useReportEditorState({
       savedRemarksRef.current = updated.remarks;
       setSavedRemarks(updated.remarks);
       setRemarks(updated.remarks);
+      setIsEditing(false);
       toast.success('Report changes saved');
     } catch (error) {
       setActionError(
@@ -296,11 +309,13 @@ function useReportEditorState({
     form.reset(cloneFormValues(savedValuesRef.current));
     setRemarks(savedRemarksRef.current);
     setActionError(undefined);
+    setIsEditing(false);
   };
 
   useEffect(() => {
     if (
       !editableDraft ||
+      !isEditing ||
       !hasUnsavedChanges ||
       !isValid ||
       saveFailed ||
@@ -313,6 +328,7 @@ function useReportEditorState({
     return () => window.clearTimeout(timer);
   }, [
     editableDraft,
+    isEditing,
     hasUnsavedChanges,
     isValid,
     pending,
@@ -400,6 +416,7 @@ function useReportEditorState({
         expectedDisposalRevision: current.disposals.revision,
       });
       submitConfirmation.onClose();
+      setIsEditing(false);
       toast.success('Report submitted');
     } catch {
       setActionError('Unable to submit. Refresh and review the latest report values.');
@@ -453,6 +470,16 @@ function useReportEditorState({
     editingSubmitted,
     canEditRemarks,
     canDelete,
+    administrator,
+    reportOwner,
+    isEditing,
+    editing,
+    editingDraft,
+    editingSubmittedActive,
+    readingsEditable,
+    remarksEditable,
+    startEditing,
+    stopEditing,
     hasChanges,
     saveChanges,
     discardChanges,

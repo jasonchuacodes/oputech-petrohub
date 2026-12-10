@@ -36,9 +36,9 @@ export function DisposalReadingSheet({
   const {
     report,
     form,
-    canEditReadings: canEdit,
+    readingsEditable: canEdit,
     readingsLocked,
-    editingSubmitted,
+    editingSubmittedActive,
     submitReportPending,
     deleteReportPending,
     actionError,
@@ -258,7 +258,7 @@ export function DisposalReadingSheet({
               : 'This report is read-only.'}
           </p>
         )}
-        {canEdit && editingSubmitted && (
+        {canEdit && editingSubmittedActive && (
           <p className="mt-4 text-sm text-text-secondary">
             Applied readings are saved with the report when you select Save changes.
           </p>
@@ -276,7 +276,7 @@ export function DisposalReadingSheet({
               Cancel
             </Button>
             <Button type="button" disabled={editingDisabled} onClick={() => void handleSave()}>
-              {saving ? 'Saving…' : editingSubmitted ? 'Apply' : 'Save'}
+              {saving ? 'Saving…' : editingSubmittedActive ? 'Apply' : 'Save'}
             </Button>
           </div>
         ) : (

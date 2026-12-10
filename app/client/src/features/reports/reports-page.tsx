@@ -1,6 +1,6 @@
 'use client';
 
-import { ChevronRight, Eye, MoreVertical, Plus, Trash2, X } from 'lucide-react';
+import { ChevronRight, Eye, MoreVertical, Plus, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useMemo, useState } from 'react';
