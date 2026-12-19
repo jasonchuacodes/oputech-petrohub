@@ -13,7 +13,12 @@ import { UserRole } from '../users/schemas/user.schema'
 import { InventoryService } from '../inventory/inventory.service'
 import { StockMovementService } from '../inventory/stock-movement.service'
 import { UsersService } from '../users/users.service'
-import { CancelFuelPriceChangeInput, ChangeFuelPriceInput } from '../fuel-setup/fuel-setup.schemas'
+import {
+  CancelFuelPriceChangeInput,
+  ChangeFuelPriceInput,
+  DeleteFuelPriceChangeInput,
+  UpdateFuelPriceChangeInput,
+} from '../fuel-setup/fuel-setup.schemas'
 import { ActiveFuelProductRecord, FuelProductRecord, FuelProductWithPrice, FuelSetupService } from '../fuel-setup/fuel-setup.service'
 import { REPORT_CREATED_EVENT, ReportCreatedEvent } from './events/report-created.event'
 import { businessDateFor } from './report-date'
@@ -367,6 +372,112 @@ export class ReportsService {
     }
     if (!result) throw new ConflictException('Unable to cancel the scheduled fuel price change.')
     return result
+  }
+
+  async updateFuelPriceChange(
+    tenant: Pick<ReportTenant, 'tenantId' | 'timezone'>,
+    actorId: Types.ObjectId,
+    input: UpdateFuelPriceChangeInput,
+  ): Promise<FuelProductWithPrice> {
+    const newEffectiveAt = localHourToInstant(input.effectiveDate, input.effectiveHour, tenant.timezone)
+    const databaseSession = await this.connection.startSession()
+    let result: FuelProductWithPrice | undefined
+    try {
+      await databaseSession.withTransaction(async () => {
+        await this.fuelSetup.lockPricePlan(tenant.tenantId, databaseSession)
+        const updated = await this.fuelSetup.updatePriceChange(
+          tenant.tenantId,
+          actorId,
+          input,
+          newEffectiveAt,
+          databaseSession,
+        )
+        result = updated.product
+        // Past entries stay editable; only moving the effective time is held to the no-backdating rule.
+        if (
+          updated.oldEffectiveAt.getTime() !== newEffectiveAt.getTime() &&
+          input.effectiveDate < businessDateFor(tenant.timezone)
+        ) {
+          throw new InvalidInputException('Fuel prices cannot be backdated before the current business date.')
+        }
+        await this.guardPriceChangeReports(
+          tenant.tenantId,
+          input.productId,
+          [
+            { at: updated.oldEffectiveAt, removed: true },
+            { at: newEffectiveAt, removed: false },
+          ],
+          'A submitted report depends on this price change. Revert it before editing the change.',
+          databaseSession,
+        )
+      })
+    } finally {
+      await databaseSession.endSession()
+    }
+    if (!result) throw new ConflictException('Unable to update the fuel price change.')
+    return result
+  }
+
+  async deleteFuelPriceChange(
+    tenantId: Types.ObjectId,
+    input: DeleteFuelPriceChangeInput,
+  ): Promise<FuelProductWithPrice> {
+    const databaseSession = await this.connection.startSession()
+    let result: FuelProductWithPrice | undefined
+    try {
+      await databaseSession.withTransaction(async () => {
+        await this.fuelSetup.lockPricePlan(tenantId, databaseSession)
+        const deleted = await this.fuelSetup.deletePriceChange(tenantId, input, databaseSession)
+        result = deleted.product
+        await this.guardPriceChangeReports(
+          tenantId,
+          input.productId,
+          [{ at: deleted.effectiveAt, removed: true }],
+          'A submitted report depends on this price change. Revert it before deleting the change.',
+          databaseSession,
+        )
+      })
+    } finally {
+      await databaseSession.endSession()
+    }
+    if (!result) throw new ConflictException('Unable to delete the fuel price change.')
+    return result
+  }
+
+  /**
+   * A price boundary at `at` governs reports from `at` until the product's next
+   * boundary. Reject if a submitted report overlaps that span; mark overlapping
+   * drafts stale. Must run after the price change has been applied. A removed
+   * boundary additionally affects a report that ended exactly at it, because
+   * the slot it split may now coalesce.
+   */
+  private async guardPriceChangeReports(
+    tenantId: Types.ObjectId,
+    productId: Types.ObjectId,
+    boundaries: Array<{ at: Date; removed: boolean }>,
+    submittedMessage: string,
+    session: ClientSession,
+  ): Promise<void> {
+    const windows: Array<Record<string, unknown>> = []
+    for (const boundary of boundaries) {
+      const next = await this.fuelSetup.nextProductPriceBoundary(tenantId, productId, boundary.at, session)
+      windows.push({
+        'interval.endAt': { $gt: boundary.at },
+        ...(next ? { 'interval.startAt': { $lt: next } } : {}),
+      })
+      if (boundary.removed && !await this.fuelSetup.hasPriceBoundary(tenantId, boundary.at, session)) {
+        windows.push({ 'interval.startAt': { $lt: boundary.at }, 'interval.endAt': boundary.at })
+      }
+    }
+    const affected = { tenantId, effective: true, $or: windows }
+    if (await this.reports.exists({ ...affected, status: ReportStatus.SUBMITTED }).session(session)) {
+      throw new ConflictException(submittedMessage)
+    }
+    await this.reports.updateMany(
+      { ...affected, status: ReportStatus.DRAFT, stale: false },
+      { $set: { stale: true }, $inc: { revision: 1 } },
+      { session },
+    )
   }
 
   async get(tenantId: Types.ObjectId, reportId: Types.ObjectId): Promise<ReportRecord> {

@@ -13,7 +13,7 @@ import { TenantResolver } from './tenant.resolver'
 import { ReportsModule } from '../reports/reports.module'
 import { ReportsResolver } from '../reports/reports.resolver'
 import { FuelSetupModule } from '../fuel-setup/fuel-setup.module'
-import { FuelSetupResolver } from '../fuel-setup/fuel-setup.resolver'
+import { FuelProductResolver, FuelSetupResolver } from '../fuel-setup/fuel-setup.resolver'
 import { FuelDeliveryResolver } from '../fuel-setup/fuel-delivery.resolver'
 import { InventoryModule } from '../inventory/inventory.module'
 import { InventoryResolver } from '../inventory/inventory.resolver'
@@ -41,6 +41,7 @@ import { AttendanceResolver } from '../attendance/attendance.resolver'
     UsersResolver,
     ReportsResolver,
     FuelSetupResolver,
+    FuelProductResolver,
     FuelDeliveryResolver,
     InventoryResolver,
     AttendanceResolver,

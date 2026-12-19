@@ -9,6 +9,8 @@ import {
   CreatePumpMeterInput,
   CancelFuelPriceChangeInput,
   ChangeFuelPriceInput,
+  DeleteFuelPriceChangeInput,
+  UpdateFuelPriceChangeInput,
   DeactivateFuelSetupInput,
   UpdateFuelProductInput,
   UpdatePumpMeterInput,
@@ -222,6 +224,60 @@ export class FuelSetupService {
     }
   }
 
+  async listPriceHistory(
+    tenantId: Types.ObjectId,
+    productId: Types.ObjectId,
+    session?: ClientSession,
+  ): Promise<FuelPriceChangeRecord[]> {
+    const query = this.priceChanges
+      .find({ tenantId, productId })
+      .sort({ effectiveAt: -1, createdAt: -1, _id: -1 })
+    if (session) query.session(session)
+    return query.lean<FuelPriceChangeRecord[]>().exec()
+  }
+
+  async updatePriceChange(
+    tenantId: Types.ObjectId,
+    actorId: Types.ObjectId,
+    input: UpdateFuelPriceChangeInput,
+    newEffectiveAt: Date,
+    session: ClientSession,
+  ): Promise<{ product: FuelProductWithPrice; oldEffectiveAt: Date }> {
+    const product = await this.requireActiveProduct(tenantId, input.productId, input.expectedProductRevision, session)
+    const entry = await this.requirePriceChange(tenantId, product._id, input.priceChangeId, input.expectedPriceChangeRevision, session)
+    const updatedEntry = await this.priceChanges.findOneAndUpdate(
+      { _id: entry._id, tenantId, productId: product._id, ...this.revisionFilter(input.expectedPriceChangeRevision) },
+      {
+        $set: {
+          effectiveAt: newEffectiveAt,
+          effectiveDate: input.effectiveDate,
+          effectiveHour: input.effectiveHour,
+          unitPrice: decimal128(input.unitPrice),
+          updatedById: actorId,
+        },
+        $inc: { revision: 1 },
+      },
+      { new: true, runValidators: true, session },
+    ).lean<FuelPriceChangeRecord>().exec()
+    if (!updatedEntry) throw new ConflictException('The price change was updated. Refresh and try again.')
+    return { product: await this.bumpProductRevision(tenantId, product, input.expectedProductRevision, session), oldEffectiveAt: entry.effectiveAt }
+  }
+
+  async deletePriceChange(
+    tenantId: Types.ObjectId,
+    input: DeleteFuelPriceChangeInput,
+    session: ClientSession,
+  ): Promise<{ product: FuelProductWithPrice; effectiveAt: Date }> {
+    const product = await this.requireActiveProduct(tenantId, input.productId, input.expectedProductRevision, session)
+    const entry = await this.requirePriceChange(tenantId, product._id, input.priceChangeId, input.expectedPriceChangeRevision, session)
+    const removed = await this.priceChanges.deleteOne(
+      { _id: entry._id, tenantId, productId: product._id, ...this.revisionFilter(input.expectedPriceChangeRevision) },
+      { session },
+    )
+    if (removed.deletedCount !== 1) throw new ConflictException('The price change was updated. Refresh and try again.')
+    return { product: await this.bumpProductRevision(tenantId, product, input.expectedProductRevision, session), effectiveAt: entry.effectiveAt }
+  }
+
   async priceBoundaries(
     tenantId: Types.ObjectId,
     startAt: Date,
@@ -235,6 +291,23 @@ export class FuelSetupService {
     if (session) query.session(session)
     const changes = await query.lean<Array<Pick<FuelPriceChangeRecord, 'effectiveAt'>>>().exec()
     return [...new Map(changes.map((change) => [change.effectiveAt.toISOString(), change.effectiveAt])).values()]
+  }
+
+  /** Effective time of the next price change for this product strictly after `after`, if any. */
+  async nextProductPriceBoundary(
+    tenantId: Types.ObjectId,
+    productId: Types.ObjectId,
+    after: Date,
+    session: ClientSession,
+  ): Promise<Date | undefined> {
+    const next = await this.priceChanges
+      .findOne({ tenantId, productId, effectiveAt: { $gt: after } })
+      .select({ effectiveAt: 1 })
+      .sort({ effectiveAt: 1 })
+      .session(session)
+      .lean<Pick<FuelPriceChangeRecord, 'effectiveAt'>>()
+      .exec()
+    return next?.effectiveAt
   }
 
   async hasPriceBoundary(tenantId: Types.ObjectId, effectiveAt: Date, session: ClientSession): Promise<boolean> {
@@ -473,6 +546,71 @@ export class FuelSetupService {
     return event && reading
       ? { reading: reading.afterReading, deliveryDate: event.deliveryDate }
       : undefined
+  }
+
+  private async requireActiveProduct(
+    tenantId: Types.ObjectId,
+    productId: Types.ObjectId,
+    expectedRevision: number,
+    session: ClientSession,
+  ): Promise<FuelProductRecord> {
+    const product = await this.products.findOne({
+      _id: productId,
+      tenantId,
+      revision: expectedRevision,
+      status: FuelSetupStatus.ACTIVE,
+    }).session(session).lean<FuelProductRecord>().exec()
+    if (product) return product
+    if (!await this.products.exists({ _id: productId, tenantId }).session(session)) {
+      throw new NotFoundException('Fuel product not found.')
+    }
+    throw new ConflictException('The fuel product changed. Refresh and try again.')
+  }
+
+  private async requirePriceChange(
+    tenantId: Types.ObjectId,
+    productId: Types.ObjectId,
+    priceChangeId: Types.ObjectId,
+    expectedRevision: number,
+    session: ClientSession,
+  ): Promise<FuelPriceChangeRecord> {
+    const entry = await this.priceChanges
+      .findOne({ _id: priceChangeId, tenantId, productId })
+      .session(session)
+      .lean<FuelPriceChangeRecord>()
+      .exec()
+    if (!entry) throw new NotFoundException('Fuel price change not found.')
+    if ((entry.revision ?? 0) !== expectedRevision) {
+      throw new ConflictException('The price change was updated. Refresh and try again.')
+    }
+    return entry
+  }
+
+  // Documents created before per-entry revisions have no `revision` field; treat that as 0.
+  private revisionFilter(expectedRevision: number) {
+    return expectedRevision === 0
+      ? { $or: [{ revision: 0 }, { revision: { $exists: false } }] }
+      : { revision: expectedRevision }
+  }
+
+  private async bumpProductRevision(
+    tenantId: Types.ObjectId,
+    product: FuelProductRecord,
+    expectedRevision: number,
+    session: ClientSession,
+  ): Promise<FuelProductWithPrice> {
+    const updated = await this.products.findOneAndUpdate(
+      { _id: product._id, tenantId, revision: expectedRevision, status: FuelSetupStatus.ACTIVE },
+      { $inc: { revision: 1 } },
+      { new: true, runValidators: true, session },
+    ).lean<FuelProductRecord>().exec()
+    if (!updated) throw new ConflictException('The fuel product changed. Refresh and try again.')
+    const now = new Date()
+    const [current, nextPriceChanges] = await Promise.all([
+      this.withPrices(tenantId, [updated], now, session),
+      this.nextPriceChanges(tenantId, [updated], now, session),
+    ])
+    return { ...(current[0] ?? updated), nextPriceChange: nextPriceChanges.get(updated._id.toHexString()) }
   }
 
   private async withPrices(

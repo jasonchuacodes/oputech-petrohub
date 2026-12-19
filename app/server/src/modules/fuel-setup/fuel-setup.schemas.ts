@@ -42,6 +42,25 @@ export const cancelFuelPriceChangeInputSchema = z.object({
 }).strict()
 export type CancelFuelPriceChangeInput = z.infer<typeof cancelFuelPriceChangeInputSchema>
 
+export const updateFuelPriceChangeInputSchema = z.object({
+  productId: z.instanceof(Types.ObjectId),
+  priceChangeId: z.instanceof(Types.ObjectId),
+  expectedPriceChangeRevision: z.number().int().min(0),
+  expectedProductRevision: z.number().int().min(0),
+  unitPrice: priceSchema,
+  effectiveDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  effectiveHour: z.number().int().min(0).max(23),
+}).strict()
+export type UpdateFuelPriceChangeInput = z.infer<typeof updateFuelPriceChangeInputSchema>
+
+export const deleteFuelPriceChangeInputSchema = z.object({
+  productId: z.instanceof(Types.ObjectId),
+  priceChangeId: z.instanceof(Types.ObjectId),
+  expectedPriceChangeRevision: z.number().int().min(0),
+  expectedProductRevision: z.number().int().min(0),
+}).strict()
+export type DeleteFuelPriceChangeInput = z.infer<typeof deleteFuelPriceChangeInputSchema>
+
 export const createPumpMeterInputSchema = z.object({
   label: z.string().trim().min(1).max(80),
   productId: z.instanceof(Types.ObjectId),

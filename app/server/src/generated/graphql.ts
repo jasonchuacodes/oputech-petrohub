@@ -159,6 +159,13 @@ export type DeleteFuelDeliveryInput = {
   expectedRevision: Scalars['Int']['input'];
 };
 
+export type DeleteFuelPriceChangeInput = {
+  expectedPriceChangeRevision: Scalars['Int']['input'];
+  expectedProductRevision: Scalars['Int']['input'];
+  priceChangeId: Scalars['ObjectId']['input'];
+  productId: Scalars['ObjectId']['input'];
+};
+
 export type DeleteReportInput = {
   expectedDisposalRevision: Scalars['Int']['input'];
   expectedReportRevision: Scalars['Int']['input'];
@@ -326,12 +333,35 @@ export type FuelPriceChange = {
   unitPrice: Scalars['Decimal']['output'];
 };
 
+export type FuelPriceChangeStatus =
+  | 'applied'
+  | 'scheduled';
+
+export type FuelPriceHistoryEntry = {
+  __typename?: 'FuelPriceHistoryEntry';
+  createdAt: Scalars['String']['output'];
+  effectiveAt: Scalars['String']['output'];
+  effectiveDate: Scalars['String']['output'];
+  effectiveHour: Scalars['Int']['output'];
+  id: Scalars['ObjectId']['output'];
+  productId: Scalars['ObjectId']['output'];
+  recordedById: Scalars['ObjectId']['output'];
+  recordedByName: Scalars['String']['output'];
+  revision: Scalars['Int']['output'];
+  status: FuelPriceChangeStatus;
+  unitPrice: Scalars['Decimal']['output'];
+  updatedAt: Scalars['String']['output'];
+  updatedById?: Maybe<Scalars['ObjectId']['output']>;
+  updatedByName?: Maybe<Scalars['String']['output']>;
+};
+
 export type FuelProduct = {
   __typename?: 'FuelProduct';
   color: FuelProductColor;
   id: Scalars['ObjectId']['output'];
   name: Scalars['String']['output'];
   nextPriceChange?: Maybe<FuelPriceChange>;
+  priceHistory: Array<FuelPriceHistoryEntry>;
   revision: Scalars['Int']['output'];
   status: FuelSetupStatus;
   unitPrice: Scalars['Decimal']['output'];
@@ -454,6 +484,7 @@ export type Mutation = {
   deactivatePumpMeter: PumpMeter;
   deactivateUser: User;
   deleteFuelDelivery: FuelDelivery;
+  deleteFuelPriceChange: FuelProduct;
   deleteReport: Report;
   deleteShift: Scalars['Boolean']['output'];
   deleteTenant: Scalars['Boolean']['output'];
@@ -468,6 +499,7 @@ export type Mutation = {
   setTimesheetDayOverride: TimesheetDay;
   submitReport: Report;
   updateFuelDelivery: FuelDelivery;
+  updateFuelPriceChange: FuelProduct;
   updateFuelProduct: FuelProduct;
   updateFuelTank: FuelTank;
   updateInventoryProduct: InventoryProduct;
@@ -587,6 +619,11 @@ export type MutationDeleteFuelDeliveryArgs = {
 };
 
 
+export type MutationDeleteFuelPriceChangeArgs = {
+  input: DeleteFuelPriceChangeInput;
+};
+
+
 export type MutationDeleteReportArgs = {
   input: DeleteReportInput;
 };
@@ -649,6 +686,11 @@ export type MutationSubmitReportArgs = {
 
 export type MutationUpdateFuelDeliveryArgs = {
   input: UpdateFuelDeliveryInput;
+};
+
+
+export type MutationUpdateFuelPriceChangeArgs = {
+  input: UpdateFuelPriceChangeInput;
 };
 
 
@@ -1107,6 +1149,16 @@ export type UpdateFuelDeliveryInput = {
   readings: Array<FuelTankReadingInput>;
 };
 
+export type UpdateFuelPriceChangeInput = {
+  effectiveDate: Scalars['String']['input'];
+  effectiveHour: Scalars['Int']['input'];
+  expectedPriceChangeRevision: Scalars['Int']['input'];
+  expectedProductRevision: Scalars['Int']['input'];
+  priceChangeId: Scalars['ObjectId']['input'];
+  productId: Scalars['ObjectId']['input'];
+  unitPrice: Scalars['Decimal']['input'];
+};
+
 export type UpdateFuelProductInput = {
   color?: InputMaybe<FuelProductColor>;
   expectedRevision: Scalars['Int']['input'];
@@ -1389,6 +1441,7 @@ export type ResolversTypes = {
   DeactivateUserInput: DeactivateUserInput;
   Decimal: ResolverTypeWrapper<Scalars['Decimal']['output']>;
   DeleteFuelDeliveryInput: DeleteFuelDeliveryInput;
+  DeleteFuelPriceChangeInput: DeleteFuelPriceChangeInput;
   DeleteReportInput: DeleteReportInput;
   DeleteShiftInput: DeleteShiftInput;
   DeleteTenantInput: DeleteTenantInput;
@@ -1412,6 +1465,8 @@ export type ResolversTypes = {
   FuelDeliveryLineInput: FuelDeliveryLineInput;
   FuelDeliveryPage: ResolverTypeWrapper<FuelDeliveryPage>;
   FuelPriceChange: ResolverTypeWrapper<FuelPriceChange>;
+  FuelPriceChangeStatus: FuelPriceChangeStatus;
+  FuelPriceHistoryEntry: ResolverTypeWrapper<FuelPriceHistoryEntry>;
   FuelProduct: ResolverTypeWrapper<FuelProduct>;
   FuelProductColor: FuelProductColor;
   FuelSetup: ResolverTypeWrapper<FuelSetup>;
@@ -1469,6 +1524,7 @@ export type ResolversTypes = {
   TimesheetUserSummary: ResolverTypeWrapper<TimesheetUserSummary>;
   TimesheetsFilter: TimesheetsFilter;
   UpdateFuelDeliveryInput: UpdateFuelDeliveryInput;
+  UpdateFuelPriceChangeInput: UpdateFuelPriceChangeInput;
   UpdateFuelProductInput: UpdateFuelProductInput;
   UpdateFuelTankInput: UpdateFuelTankInput;
   UpdateInventoryProductInput: UpdateInventoryProductInput;
@@ -1521,6 +1577,7 @@ export type ResolversParentTypes = {
   DeactivateUserInput: DeactivateUserInput;
   Decimal: Scalars['Decimal']['output'];
   DeleteFuelDeliveryInput: DeleteFuelDeliveryInput;
+  DeleteFuelPriceChangeInput: DeleteFuelPriceChangeInput;
   DeleteReportInput: DeleteReportInput;
   DeleteShiftInput: DeleteShiftInput;
   DeleteTenantInput: DeleteTenantInput;
@@ -1540,6 +1597,7 @@ export type ResolversParentTypes = {
   FuelDeliveryLineInput: FuelDeliveryLineInput;
   FuelDeliveryPage: FuelDeliveryPage;
   FuelPriceChange: FuelPriceChange;
+  FuelPriceHistoryEntry: FuelPriceHistoryEntry;
   FuelProduct: FuelProduct;
   FuelSetup: FuelSetup;
   FuelTank: FuelTank;
@@ -1590,6 +1648,7 @@ export type ResolversParentTypes = {
   TimesheetUserSummary: TimesheetUserSummary;
   TimesheetsFilter: TimesheetsFilter;
   UpdateFuelDeliveryInput: UpdateFuelDeliveryInput;
+  UpdateFuelPriceChangeInput: UpdateFuelPriceChangeInput;
   UpdateFuelProductInput: UpdateFuelProductInput;
   UpdateFuelTankInput: UpdateFuelTankInput;
   UpdateInventoryProductInput: UpdateInventoryProductInput;
@@ -1737,11 +1796,29 @@ export type FuelPriceChangeResolvers<ContextType = GraphqlContext, ParentType ex
   unitPrice?: Resolver<ResolversTypes['Decimal'], ParentType, ContextType>;
 };
 
+export type FuelPriceHistoryEntryResolvers<ContextType = GraphqlContext, ParentType extends ResolversParentTypes['FuelPriceHistoryEntry'] = ResolversParentTypes['FuelPriceHistoryEntry']> = {
+  createdAt?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  effectiveAt?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  effectiveDate?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  effectiveHour?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  id?: Resolver<ResolversTypes['ObjectId'], ParentType, ContextType>;
+  productId?: Resolver<ResolversTypes['ObjectId'], ParentType, ContextType>;
+  recordedById?: Resolver<ResolversTypes['ObjectId'], ParentType, ContextType>;
+  recordedByName?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  revision?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  status?: Resolver<ResolversTypes['FuelPriceChangeStatus'], ParentType, ContextType>;
+  unitPrice?: Resolver<ResolversTypes['Decimal'], ParentType, ContextType>;
+  updatedAt?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  updatedById?: Resolver<Maybe<ResolversTypes['ObjectId']>, ParentType, ContextType>;
+  updatedByName?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+};
+
 export type FuelProductResolvers<ContextType = GraphqlContext, ParentType extends ResolversParentTypes['FuelProduct'] = ResolversParentTypes['FuelProduct']> = {
   color?: Resolver<ResolversTypes['FuelProductColor'], ParentType, ContextType>;
   id?: Resolver<ResolversTypes['ObjectId'], ParentType, ContextType>;
   name?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   nextPriceChange?: Resolver<Maybe<ResolversTypes['FuelPriceChange']>, ParentType, ContextType>;
+  priceHistory?: Resolver<Array<ResolversTypes['FuelPriceHistoryEntry']>, ParentType, ContextType>;
   revision?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   status?: Resolver<ResolversTypes['FuelSetupStatus'], ParentType, ContextType>;
   unitPrice?: Resolver<ResolversTypes['Decimal'], ParentType, ContextType>;
@@ -1819,6 +1896,7 @@ export type MutationResolvers<ContextType = GraphqlContext, ParentType extends R
   deactivatePumpMeter?: Resolver<ResolversTypes['PumpMeter'], ParentType, ContextType, RequireFields<MutationDeactivatePumpMeterArgs, 'input'>>;
   deactivateUser?: Resolver<ResolversTypes['User'], ParentType, ContextType, RequireFields<MutationDeactivateUserArgs, 'input'>>;
   deleteFuelDelivery?: Resolver<ResolversTypes['FuelDelivery'], ParentType, ContextType, RequireFields<MutationDeleteFuelDeliveryArgs, 'input'>>;
+  deleteFuelPriceChange?: Resolver<ResolversTypes['FuelProduct'], ParentType, ContextType, RequireFields<MutationDeleteFuelPriceChangeArgs, 'input'>>;
   deleteReport?: Resolver<ResolversTypes['Report'], ParentType, ContextType, RequireFields<MutationDeleteReportArgs, 'input'>>;
   deleteShift?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationDeleteShiftArgs, 'input'>>;
   deleteTenant?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationDeleteTenantArgs, 'input'>>;
@@ -1832,6 +1910,7 @@ export type MutationResolvers<ContextType = GraphqlContext, ParentType extends R
   setTimesheetDayOverride?: Resolver<ResolversTypes['TimesheetDay'], ParentType, ContextType, RequireFields<MutationSetTimesheetDayOverrideArgs, 'input'>>;
   submitReport?: Resolver<ResolversTypes['Report'], ParentType, ContextType, RequireFields<MutationSubmitReportArgs, 'input'>>;
   updateFuelDelivery?: Resolver<ResolversTypes['FuelDelivery'], ParentType, ContextType, RequireFields<MutationUpdateFuelDeliveryArgs, 'input'>>;
+  updateFuelPriceChange?: Resolver<ResolversTypes['FuelProduct'], ParentType, ContextType, RequireFields<MutationUpdateFuelPriceChangeArgs, 'input'>>;
   updateFuelProduct?: Resolver<ResolversTypes['FuelProduct'], ParentType, ContextType, RequireFields<MutationUpdateFuelProductArgs, 'input'>>;
   updateFuelTank?: Resolver<ResolversTypes['FuelTank'], ParentType, ContextType, RequireFields<MutationUpdateFuelTankArgs, 'input'>>;
   updateInventoryProduct?: Resolver<ResolversTypes['InventoryProduct'], ParentType, ContextType, RequireFields<MutationUpdateInventoryProductArgs, 'input'>>;
@@ -2127,6 +2206,7 @@ export type Resolvers<ContextType = GraphqlContext> = {
   FuelDeliveryLine?: FuelDeliveryLineResolvers<ContextType>;
   FuelDeliveryPage?: FuelDeliveryPageResolvers<ContextType>;
   FuelPriceChange?: FuelPriceChangeResolvers<ContextType>;
+  FuelPriceHistoryEntry?: FuelPriceHistoryEntryResolvers<ContextType>;
   FuelProduct?: FuelProductResolvers<ContextType>;
   FuelSetup?: FuelSetupResolvers<ContextType>;
   FuelTank?: FuelTankResolvers<ContextType>;

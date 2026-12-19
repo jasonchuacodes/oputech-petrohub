@@ -24,6 +24,12 @@ export class FuelPriceChange {
   @Prop({ required: true, type: Types.ObjectId })
   recordedById!: Types.ObjectId
 
+  @Prop({ required: false, type: Types.ObjectId })
+  updatedById?: Types.ObjectId
+
+  @Prop({ required: true, default: 0, min: 0, type: Number })
+  revision!: number
+
   createdAt!: Date
   updatedAt!: Date
 }

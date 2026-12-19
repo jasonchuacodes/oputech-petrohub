@@ -789,6 +789,18 @@ export class UsersService {
     }
   }
 
+  /** Display names for audit labels. Unlike `resolveAssignees`, this is not scoped to active tenant members. */
+  async findNamesByIds(ids: Types.ObjectId[], session?: ClientSession): Promise<Map<string, string>> {
+    const unique = [...new Map(ids.map((id) => [id.toHexString(), id])).values()]
+    if (unique.length === 0) return new Map()
+    const query = this.users
+      .find({ _id: { $in: unique } })
+      .select({ firstName: 1, lastName: 1, username: 1 })
+    if (session) query.session(session)
+    const found = await query.lean<Array<Pick<User, 'firstName' | 'lastName' | 'username'> & { _id: Types.ObjectId }>>().exec()
+    return new Map(found.map((user) => [user._id.toHexString(), this.getFullName(user)]))
+  }
+
   getFullName(user: Pick<User, 'firstName' | 'lastName' | 'username'>): string {
     return [user.firstName, user.lastName].filter(Boolean).join(' ') || user.username
   }

@@ -1,6 +1,12 @@
 import { UseGuards } from '@nestjs/common'
-import { Args, Mutation, Query, Resolver } from '@nestjs/graphql'
-import type { Mutation as GraphqlMutation, Query as GraphqlQuery } from '../../generated/graphql'
+import { Args, Mutation, Parent, Query, ResolveField, Resolver } from '@nestjs/graphql'
+import type { Types } from 'mongoose'
+import type {
+  FuelPriceHistoryEntry as GraphqlFuelPriceHistoryEntry,
+  Mutation as GraphqlMutation,
+  Query as GraphqlQuery,
+} from '../../generated/graphql'
+import { UsersService } from '../users/users.service'
 import { ZodValidationPipe } from '../../common/validation/zod-validation.pipe'
 import { AuthorizedTenant, AuthenticatedActor } from '../auth/auth.types'
 import { CurrentActor } from '../auth/decorators/current-actor.decorator'
@@ -22,6 +28,10 @@ import {
   UpdateFuelProductInput,
   changeFuelPriceInputSchema,
   ChangeFuelPriceInput,
+  updateFuelPriceChangeInputSchema,
+  UpdateFuelPriceChangeInput,
+  deleteFuelPriceChangeInputSchema,
+  DeleteFuelPriceChangeInput,
   updatePumpMeterInputSchema,
   UpdatePumpMeterInput,
   createFuelTankInputSchema,
@@ -100,6 +110,32 @@ export class FuelSetupResolver {
   ): Promise<GraphqlMutation['cancelFuelPriceChange']> {
     const product = await this.reports.cancelFuelPriceChange(tenant.tenantId, input)
     return this.product(product)
+  }
+
+  @Mutation('updateFuelPriceChange')
+  @UseGuards(...adminGuards)
+  @RequireRoles(UserRole.SUPERADMIN, UserRole.ADMIN)
+  async updatePriceChange(
+    @CurrentActor() actor: AuthenticatedActor,
+    @CurrentTenant() tenant: AuthorizedTenant,
+    @Args('input', new ZodValidationPipe(updateFuelPriceChangeInputSchema)) input: UpdateFuelPriceChangeInput,
+  ): Promise<GraphqlMutation['updateFuelPriceChange']> {
+    const product = await this.reports.updateFuelPriceChange(
+      { tenantId: tenant.tenantId, timezone: tenant.tenant.timezone },
+      actor.userId,
+      input,
+    )
+    return this.product(product)
+  }
+
+  @Mutation('deleteFuelPriceChange')
+  @UseGuards(...adminGuards)
+  @RequireRoles(UserRole.SUPERADMIN, UserRole.ADMIN)
+  async deletePriceChange(
+    @CurrentTenant() tenant: AuthorizedTenant,
+    @Args('input', new ZodValidationPipe(deleteFuelPriceChangeInputSchema)) input: DeleteFuelPriceChangeInput,
+  ): Promise<GraphqlMutation['deleteFuelPriceChange']> {
+    return this.product(await this.reports.deleteFuelPriceChange(tenant.tenantId, input))
   }
 
   @Mutation('deactivateFuelProduct')
@@ -207,6 +243,8 @@ export class FuelSetupResolver {
             effectiveAt: product.nextPriceChange.effectiveAt.toISOString(),
           }
         : null,
+      // Resolved lazily by FuelProductResolver.priceHistory; present to satisfy the generated type.
+      priceHistory: [],
     }
   }
 
@@ -224,5 +262,42 @@ export class FuelSetupResolver {
       status: tank.status,
       revision: tank.revision,
     }
+  }
+}
+
+@Resolver('FuelProduct')
+export class FuelProductResolver {
+  constructor(
+    private readonly fuelSetup: FuelSetupService,
+    private readonly users: UsersService,
+  ) {}
+
+  @ResolveField('priceHistory')
+  @UseGuards(...tenantGuards)
+  async priceHistory(
+    @CurrentTenant() tenant: AuthorizedTenant,
+    @Parent() product: { id: Types.ObjectId },
+  ): Promise<GraphqlFuelPriceHistoryEntry[]> {
+    const history = await this.fuelSetup.listPriceHistory(tenant.tenantId, product.id)
+    const names = await this.users.findNamesByIds(
+      history.flatMap((entry) => entry.updatedById ? [entry.recordedById, entry.updatedById] : [entry.recordedById]),
+    )
+    const now = Date.now()
+    return history.map((entry) => ({
+      id: entry._id,
+      productId: entry.productId,
+      unitPrice: entry.unitPrice.toString(),
+      effectiveDate: entry.effectiveDate,
+      effectiveHour: entry.effectiveHour,
+      effectiveAt: entry.effectiveAt.toISOString(),
+      revision: entry.revision ?? 0,
+      status: entry.effectiveAt.getTime() <= now ? 'applied' : 'scheduled',
+      recordedById: entry.recordedById,
+      recordedByName: names.get(entry.recordedById.toHexString()) ?? 'Unknown user',
+      updatedById: entry.updatedById ?? null,
+      updatedByName: entry.updatedById ? names.get(entry.updatedById.toHexString()) ?? 'Unknown user' : null,
+      createdAt: entry.createdAt.toISOString(),
+      updatedAt: entry.updatedAt.toISOString(),
+    }))
   }
 }
