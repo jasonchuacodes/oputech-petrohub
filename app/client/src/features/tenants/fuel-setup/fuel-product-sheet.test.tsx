@@ -65,6 +65,20 @@ describe('FuelProductSheet', () => {
     expect(html).not.toContain('Product color')
   })
 
+  it('links the scheduled change to price history only when a handler is provided', () => {
+    const linked = renderToStaticMarkup(
+      <FuelProductSheet tenantId="tenant-1" product={product} timezone="Asia/Manila" onViewHistory={vi.fn()} onClose={vi.fn()} />,
+    )
+    const plain = renderToStaticMarkup(
+      <FuelProductSheet tenantId="tenant-1" product={product} timezone="Asia/Manila" onClose={vi.fn()} />,
+    )
+
+    expect(linked).toContain('aria-label="View price history"')
+    expect(linked).toContain('aria-label="Cancel saved scheduled price change"')
+    expect(plain).not.toContain('aria-label="View price history"')
+    expect(plain).toContain('Scheduled price change')
+  })
+
   it('does not show the saved cancellation action without a scheduled change', () => {
     const html = renderToStaticMarkup(
       <FuelProductSheet

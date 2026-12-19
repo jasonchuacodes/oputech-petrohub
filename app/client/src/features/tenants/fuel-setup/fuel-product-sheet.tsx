@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Fuel, X } from 'lucide-react'
+import { ChevronRight, Fuel, X } from 'lucide-react'
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { toast } from 'sonner'
@@ -26,6 +26,8 @@ type FuelProductSheetProps = {
   mode?: 'full' | 'price'
   timezone?: string
   returnFocusRef?: RefObject<HTMLElement | null>
+  /** When provided, the saved scheduled-change summary links to the product's price history. */
+  onViewHistory?: () => void
   onClose: () => void
 }
 
@@ -35,6 +37,7 @@ export function FuelProductSheet({
   mode = 'full',
   timezone,
   returnFocusRef,
+  onViewHistory,
   onClose,
 }: FuelProductSheetProps) {
   const createProduct = useCreateFuelProductMutation(tenantId)
@@ -152,15 +155,11 @@ export function FuelProductSheet({
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 pb-5">
           {canSchedulePriceChange && persistedPriceChange && (
             <div className="flex items-center gap-3 rounded-md border border-primary/20 bg-primary/5 px-3 py-2.5 text-sm">
-              <div className="min-w-0 flex-1">
-                <p className="font-medium text-text-heading">Scheduled price change</p>
-                <p className="mt-1 text-text-secondary">
-                  ₱{formatPrice(persistedPriceChange.unitPrice)} effective{' '}
-                  <span className="font-medium text-text-heading">
-                    {formatEffectiveHour(persistedPriceChange.effectiveDate, persistedPriceChange.effectiveHour)}
-                  </span>
-                </p>
-              </div>
+              <ScheduledChangeSummary
+                change={persistedPriceChange}
+                disabled={pending}
+                onViewHistory={onViewHistory}
+              />
               <Button
                 type="button"
                 variant="ghost"
@@ -308,6 +307,45 @@ export function FuelProductSheet({
         </footer>
       </form>
     </SetupSheet>
+  )
+}
+
+function ScheduledChangeSummary({
+  change,
+  disabled,
+  onViewHistory,
+}: {
+  change: NonNullable<FuelProductFieldsFragment['nextPriceChange']>
+  disabled: boolean
+  onViewHistory?: () => void
+}) {
+  const summary = (
+    <>
+      <span className="block font-medium text-text-heading">Scheduled price change</span>
+      <span className="mt-1 block text-text-secondary">
+        ₱{formatPrice(change.unitPrice)} effective{' '}
+        <span className="font-medium text-text-heading">
+          {formatEffectiveHour(change.effectiveDate, change.effectiveHour)}
+        </span>
+      </span>
+      {onViewHistory && (
+        <span className="mt-1 flex items-center gap-1 text-xs font-medium text-primary">
+          View price history <ChevronRight aria-hidden="true" className="size-3" />
+        </span>
+      )}
+    </>
+  )
+  if (!onViewHistory) return <div className="min-w-0 flex-1">{summary}</div>
+  return (
+    <button
+      type="button"
+      aria-label="View price history"
+      disabled={disabled}
+      className="-m-1 min-w-0 flex-1 rounded-sm p-1 text-left outline-none hover:bg-primary/5 focus-visible:ring-3 focus-visible:ring-ring/30 disabled:cursor-not-allowed"
+      onClick={onViewHistory}
+    >
+      {summary}
+    </button>
   )
 }
 
