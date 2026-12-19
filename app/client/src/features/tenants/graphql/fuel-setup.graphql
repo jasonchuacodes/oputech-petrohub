@@ -7,6 +7,18 @@ fragment FuelProductFields on FuelProduct {
   revision
   nextPriceChange { unitPrice effectiveDate effectiveHour effectiveAt }
 }
+fragment FuelPriceHistoryEntryFields on FuelPriceHistoryEntry {
+  id
+  productId
+  unitPrice
+  effectiveDate
+  effectiveHour
+  effectiveAt
+  revision
+  status
+  recordedByName
+  updatedByName
+}
 fragment PumpMeterFields on PumpMeter { id label productId initialReading currentReading status revision }
 fragment FuelTankFields on FuelTank { id label productId currentReading lastReadingDate status revision }
 
@@ -15,6 +27,15 @@ query FuelSetup {
     products { ...FuelProductFields }
     meters { ...PumpMeterFields }
     tanks { ...FuelTankFields }
+  }
+}
+
+query FuelProductPriceHistory {
+  fuelSetup {
+    products {
+      id
+      priceHistory { ...FuelPriceHistoryEntryFields }
+    }
   }
 }
 
@@ -32,6 +53,14 @@ mutation ChangeFuelPrice($input: ChangeFuelPriceInput!) {
 
 mutation CancelFuelPriceChange($input: CancelFuelPriceChangeInput!) {
   cancelFuelPriceChange(input: $input) { ...FuelProductFields }
+}
+
+mutation UpdateFuelPriceChange($input: UpdateFuelPriceChangeInput!) {
+  updateFuelPriceChange(input: $input) { ...FuelProductFields }
+}
+
+mutation DeleteFuelPriceChange($input: DeleteFuelPriceChangeInput!) {
+  deleteFuelPriceChange(input: $input) { ...FuelProductFields }
 }
 
 mutation DeactivateFuelProduct($input: DeactivateFuelSetupInput!) {

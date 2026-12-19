@@ -1,6 +1,8 @@
 'use client'
 
-import { Fuel, MoreVertical, RefreshCw } from 'lucide-react'
+import { ChevronRight, Fuel, MoreVertical, RefreshCw } from 'lucide-react'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { useRef, useState } from 'react'
 import { Button } from '~/components/ui/button'
 import { ContentSection } from '~/components/ui/content-section'
@@ -10,6 +12,7 @@ import { FuelProductSheet } from '../../tenants/fuel-setup/fuel-product-sheet'
 import { useFuelSetupQuery } from '../../tenants/fuel-setup.queries'
 
 export function FuelProducts({ tenantId, timezone }: { tenantId: string; timezone: string }) {
+  const router = useRouter()
   const setup = useFuelSetupQuery(tenantId)
   const [productEditorId, setProductEditorId] = useState<string>()
   const actionButtonRef = useRef<HTMLButtonElement>(null)
@@ -20,6 +23,15 @@ export function FuelProducts({ tenantId, timezone }: { tenantId: string; timezon
     <ContentSection
       label="Fuel prices today"
       headingClassName="font-sans text-sm font-semibold tracking-[0.14em] uppercase"
+      rightContent={
+        <Link
+          href="/fuel-setup"
+          className="inline-flex min-h-9 items-center gap-1 rounded-sm px-2 text-sm font-medium text-primary outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/30"
+        >
+          Manage prices
+          <ChevronRight aria-hidden="true" className="size-4" />
+        </Link>
+      }
     >
       {setup.isPending ? (
         <div className="flex min-h-40 items-center justify-center rounded-md bg-card shadow-card">
@@ -90,6 +102,10 @@ export function FuelProducts({ tenantId, timezone }: { tenantId: string; timezon
           mode="price"
           timezone={timezone}
           returnFocusRef={actionButtonRef}
+          onViewHistory={() => {
+            setProductEditorId(undefined)
+            router.push(`/fuel-setup?priceHistoryProductId=${encodeURIComponent(productEditor.id)}`)
+          }}
           onClose={() => setProductEditorId(undefined)}
         />
       )}

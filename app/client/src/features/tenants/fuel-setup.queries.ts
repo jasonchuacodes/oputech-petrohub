@@ -7,6 +7,9 @@ import {
   CancelFuelPriceChangeDocument,
   ChangeFuelPriceDocument,
   DeactivateFuelProductDocument,
+  DeleteFuelPriceChangeDocument,
+  FuelProductPriceHistoryDocument,
+  UpdateFuelPriceChangeDocument,
   DeactivatePumpMeterDocument,
   DeactivateFuelTankDocument,
   FuelSetupDocument,
@@ -19,6 +22,8 @@ import {
   type CancelFuelPriceChangeInput,
   type ChangeFuelPriceInput,
   type DeactivateFuelSetupInput,
+  type DeleteFuelPriceChangeInput,
+  type UpdateFuelPriceChangeInput,
   type FuelSetupQuery,
   type UpdateFuelProductInput,
   type UpdatePumpMeterInput,
@@ -95,6 +100,48 @@ export function useCancelFuelPriceChangeMutation(tenantId: string) {
       ])
     },
   })
+}
+
+// Child of fuelSetupKey, so invalidating the setup query also refreshes price history.
+const fuelPriceHistoryKey = (tenantId: string) => [...fuelSetupKey(tenantId), 'price-history'] as const
+
+export function useFuelPriceHistoryQuery(tenantId: string, productId: string) {
+  return useQuery({
+    queryKey: fuelPriceHistoryKey(tenantId),
+    queryFn: async () => (await graphqlClient.request(FuelProductPriceHistoryDocument, undefined, { tenantId })).fuelSetup.products,
+    select: (products) => products.find((product) => product.id === productId)?.priceHistory ?? [],
+  })
+}
+
+function usePriceChangeMutation<T>(
+  tenantId: string,
+  mutationFn: (input: T) => Promise<FuelSetupQuery['fuelSetup']['products'][number]>,
+) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn,
+    onSuccess: async (product) => {
+      queryClient.setQueryData<FuelSetupQuery['fuelSetup']>(fuelSetupKey(tenantId), (current) => current
+        ? { ...current, products: current.products.map((item) => item.id === product.id ? product : item) }
+        : current)
+      await Promise.allSettled([
+        queryClient.invalidateQueries({ queryKey: fuelSetupKey(tenantId) }),
+        queryClient.invalidateQueries({ queryKey: reportKeys.all(tenantId) }),
+      ])
+    },
+  })
+}
+
+export function useUpdateFuelPriceChangeMutation(tenantId: string) {
+  return usePriceChangeMutation(tenantId, async (input: UpdateFuelPriceChangeInput) =>
+    (await graphqlClient.request(UpdateFuelPriceChangeDocument, { input }, { tenantId })).updateFuelPriceChange,
+  )
+}
+
+export function useDeleteFuelPriceChangeMutation(tenantId: string) {
+  return usePriceChangeMutation(tenantId, async (input: DeleteFuelPriceChangeInput) =>
+    (await graphqlClient.request(DeleteFuelPriceChangeDocument, { input }, { tenantId })).deleteFuelPriceChange,
+  )
 }
 
 export function useDeactivateFuelProductMutation(tenantId: string) {

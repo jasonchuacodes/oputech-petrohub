@@ -1,7 +1,8 @@
 'use client';
 
-import { Container, Fuel, Gauge, MoreVertical, Pencil, Plus, Power, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { Container, Fuel, Gauge, History, MoreVertical, Pencil, Plus, Power, Trash2 } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '~/components/ui/button';
 import { ConfirmationDialog } from '~/components/ui/confirmation-dialog';
@@ -32,6 +33,7 @@ import {
   useActivateFuelTankMutation,
   useFuelSetupQuery,
 } from '../fuel-setup.queries';
+import { FuelProductPriceHistorySheet } from './fuel-product-price-history-sheet';
 import { FuelProductSheet } from './fuel-product-sheet';
 import { PumpMeterSheet } from './pump-meter-sheet';
 import { FuelTankSheet } from './fuel-tank-sheet';
@@ -65,7 +67,7 @@ type DeactivationTarget =
   | { kind: 'meter'; item: PumpMeterFieldsFragment }
   | { kind: 'tank'; item: FuelTankFieldsFragment };
 
-export function FuelSetupPage() {
+export function FuelSetupPage({ initialPriceHistoryProductId }: { initialPriceHistoryProductId?: string } = {}) {
   const access = useActiveTenant();
   const canManage = access.role === 'admin' || access.role === 'superadmin';
   if (!canManage)
@@ -79,11 +81,21 @@ export function FuelSetupPage() {
       key={access.tenant.id}
       tenantId={access.tenant.id}
       timezone={access.tenant.timezone}
+      initialPriceHistoryProductId={initialPriceHistoryProductId}
     />
   );
 }
 
-function TenantFuelSetup({ tenantId, timezone }: { tenantId: string; timezone: string }) {
+function TenantFuelSetup({
+  tenantId,
+  timezone,
+  initialPriceHistoryProductId,
+}: {
+  tenantId: string;
+  timezone: string;
+  initialPriceHistoryProductId?: string;
+}) {
+  const router = useRouter();
   const setup = useFuelSetupQuery(tenantId);
   const deactivateProduct = useDeactivateFuelProductMutation(tenantId);
   const deactivateMeter = useDeactivatePumpMeterMutation(tenantId);
@@ -96,6 +108,12 @@ function TenantFuelSetup({ tenantId, timezone }: { tenantId: string; timezone: s
   const [addingTank, setAddingTank] = useState(false);
   const [tankEditor, setTankEditor] = useState<FuelTankFieldsFragment>();
   const [productActions, setProductActions] = useState<FuelProductFieldsFragment>();
+  const [priceHistoryProductId, setPriceHistoryProductId] = useState(initialPriceHistoryProductId);
+
+  // A deep link opens the history once; drop the param so closing it and refreshing doesn't reopen it.
+  useEffect(() => {
+    if (initialPriceHistoryProductId) router.replace('/fuel-setup', { scroll: false });
+  }, [initialPriceHistoryProductId, router]);
   const [meterActions, setMeterActions] = useState<PumpMeterFieldsFragment>();
   const [tankActions, setTankActions] = useState<FuelTankFieldsFragment>();
   const [deactivation, setDeactivation] = useState<DeactivationTarget>();
@@ -216,13 +234,26 @@ function TenantFuelSetup({ tenantId, timezone }: { tenantId: string; timezone: s
       id: 'actions',
       heading: '',
       align: 'right',
-      width: 64,
+      width: 104,
       cell: (product) => (
-        <FuelProductRowActions
-          product={product}
-          onEdit={() => setProductEditor(product)}
-          onDeactivate={() => setDeactivation({ kind: 'product', item: product })}
-        />
+        <div className="flex items-center justify-end">
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
+            aria-label={`View price history for ${product.name}`}
+            title="Price history"
+            onClick={() => setPriceHistoryProductId(product.id)}
+          >
+            <History aria-hidden="true" />
+          </Button>
+          <FuelProductRowActions
+            product={product}
+            onEdit={() => setProductEditor(product)}
+            onViewHistory={() => setPriceHistoryProductId(product.id)}
+            onDeactivate={() => setDeactivation({ kind: 'product', item: product })}
+          />
+        </div>
       ),
     },
   ];
@@ -444,6 +475,15 @@ function TenantFuelSetup({ tenantId, timezone }: { tenantId: string; timezone: s
                         ₱{formatPrice(product.unitPrice)}
                       </p>
                     </div>
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      aria-label={`View price history for ${product.name}`}
+                      onClick={() => setPriceHistoryProductId(product.id)}
+                    >
+                      <History aria-hidden="true" />
+                    </Button>
                     <Button
                       type="button"
                       size="icon"
@@ -684,7 +724,21 @@ function TenantFuelSetup({ tenantId, timezone }: { tenantId: string; timezone: s
           tenantId={tenantId}
           product={selectedProduct}
           timezone={timezone}
+          onViewHistory={() => {
+            if (!selectedProduct) return;
+            setPriceHistoryProductId(selectedProduct.id);
+            setProductEditor(null);
+          }}
           onClose={() => setProductEditor(null)}
+        />
+      )}
+      {priceHistoryProductId && setup.data.products.some((product) => product.id === priceHistoryProductId) && (
+        <FuelProductPriceHistorySheet
+          key={priceHistoryProductId}
+          tenantId={tenantId}
+          timezone={timezone}
+          productId={priceHistoryProductId}
+          onClose={() => setPriceHistoryProductId(undefined)}
         />
       )}
       {addingMeter && (
@@ -748,6 +802,18 @@ function TenantFuelSetup({ tenantId, timezone }: { tenantId: string; timezone: s
             >
               <Pencil aria-hidden="true" />
               Edit product
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full"
+              onClick={() => {
+                setPriceHistoryProductId(productActions.id);
+                setProductActions(undefined);
+              }}
+            >
+              <History aria-hidden="true" />
+              View price history
             </Button>
             <Button
               type="button"
@@ -877,10 +943,12 @@ function TenantFuelSetup({ tenantId, timezone }: { tenantId: string; timezone: s
 function FuelProductRowActions({
   product,
   onEdit,
+  onViewHistory,
   onDeactivate,
 }: {
   product: FuelProductFieldsFragment;
   onEdit: () => void;
+  onViewHistory: () => void;
   onDeactivate: () => void;
 }) {
   const inactive = product.status !== 'active';
@@ -896,6 +964,9 @@ function FuelProductRowActions({
       <DropdownMenuContent align="end">
         <DropdownMenuItem disabled={inactive} onSelect={onEdit}>
           <Pencil aria-hidden="true" /> Edit product
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={onViewHistory}>
+          <History aria-hidden="true" /> View price history
         </DropdownMenuItem>
         <DropdownMenuItem variant="destructive" disabled={inactive} onSelect={onDeactivate}>
           <Trash2 aria-hidden="true" /> Deactivate product
