@@ -27,6 +27,11 @@ const nextConfig: NextConfig = {
       },
     ]
   },
+  async redirects() {
+    return [
+      { source: '/fuel-deliveries', destination: '/tanks', permanent: false },
+    ]
+  },
   async headers() {
     return [
       {

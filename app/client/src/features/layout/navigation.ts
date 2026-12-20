@@ -7,7 +7,6 @@ import {
   FileText,
   Fuel,
   House,
-  Truck,
   UserRound,
   Users,
   type LucideIcon,
@@ -33,7 +32,7 @@ export type ManagementNavigationSection = {
 export const primaryRouteHrefs = {
   home: '/home',
   reports: '/report',
-  fuelDeliveries: '/fuel-deliveries',
+  tanks: '/tanks',
   timesheets: '/timesheet',
   inventory: '/inventory',
 } as const;
@@ -41,7 +40,7 @@ export const primaryRouteHrefs = {
 export const navigation: NavigationItem[] = [
   { label: 'Home', href: primaryRouteHrefs.home, icon: House },
   { label: 'Report', href: primaryRouteHrefs.reports, icon: ClipboardList },
-  { label: 'Delivery', href: primaryRouteHrefs.fuelDeliveries, icon: Truck },
+  { label: 'Tanks', href: primaryRouteHrefs.tanks, icon: Cylinder },
   { label: 'Timesheet', href: primaryRouteHrefs.timesheets, icon: Clock3 },
   {
     label: 'Me',
@@ -71,8 +70,8 @@ export const managementNavigation: ManagementNavigationSection[] = [
       },
       {
         label: 'Tanks',
-        description: 'Record deliveries and review tank readings',
-        href: primaryRouteHrefs.fuelDeliveries,
+        description: 'Record tank readings and tanker deliveries',
+        href: primaryRouteHrefs.tanks,
         icon: Cylinder,
       },
       {

@@ -31,3 +31,15 @@ mutation UpdateFuelDelivery($input: UpdateFuelDeliveryInput!) {
 mutation DeleteFuelDelivery($input: DeleteFuelDeliveryInput!) {
   deleteFuelDelivery(input: $input) { ...FuelDeliveryFields }
 }
+
+mutation CreateTankReadings($input: CreateTankReadingsInput!) {
+  createTankReadings(input: $input) { ...FuelDeliveryFields }
+}
+
+mutation UpdateTankReading($input: UpdateTankReadingInput!) {
+  updateTankReading(input: $input) { ...FuelDeliveryFields }
+}
+
+mutation DeleteTankReading($input: DeleteTankReadingInput!) {
+  deleteTankReading(input: $input) { ...FuelDeliveryFields }
+}

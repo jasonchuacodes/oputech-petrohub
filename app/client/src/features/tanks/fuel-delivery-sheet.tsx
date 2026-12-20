@@ -18,7 +18,7 @@ import { FuelProductIcon } from '../fuel-products/fuel-product-icon';
 import {
   useCreateFuelDeliveryMutation,
   useUpdateFuelDeliveryMutation,
-} from './fuel-deliveries.queries';
+} from './tanks.queries';
 
 const decimalPattern = /^(?:0|[1-9]\d*)(?:\.\d{1,3})?$/;
 const positiveDecimalPattern = /^(?:0|[1-9]\d*)(?:\.\d{1,3})?$/;
@@ -180,8 +180,8 @@ export function FuelDeliverySheet({
   return (
     <Sheet
       open
-      title={delivery ? 'Edit tank readings' : 'Record Tank Readings'}
-      description="Enter the delivered quantities or physical tank readings."
+      title={delivery ? 'Edit fuel delivery' : 'Record fuel delivery'}
+      description="Enter the delivered quantities and before/after tank readings."
       icon={delivery ? ClipboardPenLine : Truck}
       escapeDisabled={pending}
       manageFocus
@@ -209,7 +209,7 @@ export function FuelDeliverySheet({
             <p className="mt-1 text-sm text-text-secondary">
               {delivery
                 ? 'Review the delivered quantity and tank readings for each product.'
-                : 'Select each product included in this reading or delivery.'}
+                : 'Select each product included in this delivery.'}
             </p>
             <div className="mt-3 overflow-hidden rounded-md border border-border/70">
               {displayedProducts.map((product) => {

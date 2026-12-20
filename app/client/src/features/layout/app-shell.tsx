@@ -181,7 +181,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const selected = tenants.data?.find(({ tenant }) => tenant.id === activeTenantId) ?? tenants.data?.[0]
   const prefetchPrimaryRoute = usePrimaryRoutePrefetch(selected, user?.id)
   const visibleNavigation = isAdmin
-    ? navigation.filter((item) => item.href !== '/fuel-deliveries')
+    ? navigation.filter((item) => item.href !== '/tanks')
     : navigation
   const isReportDetail = pathname.split('/').filter(Boolean).length === 2 && pathname.startsWith('/report/')
 

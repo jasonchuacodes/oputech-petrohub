@@ -24,7 +24,7 @@ import type {
 } from '~/generated/graphql';
 import { cn } from '~/utils/cn';
 import { FuelProductIcon } from '../../fuel-products/fuel-product-icon';
-import { FuelDeliveryHistory } from '../../fuel-deliveries/fuel-delivery-history';
+import { TankReadingHistory } from '../../tanks/tank-reading-history';
 import { useActiveTenant } from '../../layout/use-active-tenant';
 import {
   useDeactivateFuelProductMutation,
@@ -708,7 +708,7 @@ function TenantFuelSetup({
             </Button>
           </div>
           <ContentSection label="Tank reading history">
-            <FuelDeliveryHistory
+            <TankReadingHistory
               tenantId={tenantId}
               timezone={timezone}
               products={setup.data.products}

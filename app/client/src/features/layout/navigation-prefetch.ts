@@ -9,7 +9,7 @@ import {
   timesheetsQueryOptions,
 } from '../attendance/attendance.queries'
 import { userTimesheetHref, type TimesheetDateRange } from '../attendance/attendance-route'
-import { fuelDeliveriesInput, fuelDeliveriesQueryOptions } from '../fuel-deliveries/fuel-deliveries.queries'
+import { fuelDeliveriesInput, fuelDeliveriesQueryOptions } from '../tanks/tanks.queries'
 import { inventoryProductsInput, inventoryProductsQueryOptions } from '../inventory/inventory.queries'
 import { currentReportMonth } from '../reports/report-date-range'
 import {

@@ -23,9 +23,9 @@ const memberShortcuts = [
     href: '/report',
   },
   {
-    label: 'Delivery',
-    description: 'Record deliveries and review tank readings',
-    href: '/fuel-deliveries',
+    label: 'Tanks',
+    description: 'Record tank readings and tanker deliveries',
+    href: '/tanks',
   },
 ];
 

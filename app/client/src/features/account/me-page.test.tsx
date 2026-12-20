@@ -54,7 +54,7 @@ describe('MePage', () => {
       const expectedContent = [
         'Station',
         'Fuel setup',
-        'Delivery',
+        'Tanks',
         'Inventory',
         'Shifts',
         'Report setup',
@@ -64,7 +64,7 @@ describe('MePage', () => {
       ]
       const expectedLinks = [
         '/fuel-setup',
-        '/fuel-deliveries',
+        '/tanks',
         '/inventory',
         '/shifts',
         '/income-setup',
@@ -98,10 +98,10 @@ describe('MePage', () => {
     expect(html).toContain('Shortcuts')
     expect(html).toContain('Timesheets')
     expect(html).toContain('Reports')
-    expect(html).toContain('Delivery')
+    expect(html).toContain('Tanks')
     expect(html).toContain('href="/timesheet"')
     expect(html).toContain('href="/report"')
-    expect(html).toContain('href="/fuel-deliveries"')
+    expect(html).toContain('href="/tanks"')
     expect(html).toContain('href="/account"')
     expect(html).toContain('Sign out')
   })
