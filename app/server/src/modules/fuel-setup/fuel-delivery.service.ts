@@ -6,9 +6,12 @@ import { decimal, decimal128 } from '../../common/numeric/decimal'
 import { UserRole } from '../users/schemas/user.schema'
 import {
   CreateFuelDeliveryInput,
+  CreateTankReadingsInput,
   DeleteFuelDeliveryInput,
+  DeleteTankReadingInput,
   FuelDeliveriesInput,
   UpdateFuelDeliveryInput,
+  UpdateTankReadingInput,
 } from './fuel-delivery.schemas'
 import { FuelDelivery, FuelDeliveryEventType } from './schemas/fuel-delivery.schema'
 import { FuelProduct, FuelSetupStatus } from './schemas/fuel-product.schema'
@@ -28,7 +31,8 @@ export class FuelDeliveryService {
   ) {}
 
   async list(tenantId: Types.ObjectId, input: FuelDeliveriesInput) {
-    const filter = { tenantId, deletedAt: { $exists: false } }
+    const filter: Record<string, unknown> = { tenantId, deletedAt: { $exists: false } }
+    if (input.eventType) filter.eventType = input.eventType
     const [items, totalCount] = await Promise.all([
       this.deliveries
         .find(filter)
@@ -82,6 +86,9 @@ export class FuelDeliveryService {
     this.assertAuthorized(existing, actor, 'edit')
     if (existing.eventType === FuelDeliveryEventType.MANUAL_OVERRIDE) {
       throw new InvalidInputException('Manual reading overrides are managed through fuel tank settings.')
+    }
+    if (existing.eventType === FuelDeliveryEventType.READING) {
+      throw new InvalidInputException('Tank readings are managed separately from deliveries.')
     }
     if (existing.revision !== input.expectedRevision) {
       throw new ConflictException('Fuel delivery changed. Refresh and try again.')
@@ -142,6 +149,9 @@ export class FuelDeliveryService {
     if (existing.eventType === FuelDeliveryEventType.MANUAL_OVERRIDE) {
       throw new InvalidInputException('Manual reading overrides cannot be deleted from delivery history.')
     }
+    if (existing.eventType === FuelDeliveryEventType.READING) {
+      throw new InvalidInputException('Tank readings are managed separately from deliveries.')
+    }
     if (existing.revision !== input.expectedRevision) {
       throw new ConflictException('Fuel delivery changed. Refresh and try again.')
     }
@@ -165,6 +175,155 @@ export class FuelDeliveryService {
     ).lean<FuelDeliveryRecord>().exec()
     if (deleted) return deleted
     throw new ConflictException('Fuel delivery changed. Refresh and try again.')
+  }
+
+  async createReadings(tenantId: Types.ObjectId, actor: FuelDeliveryActor, input: CreateTankReadingsInput) {
+    this.assertUnique(input.entries.map((entry) => entry.tankId), 'Each tank can only be entered once.')
+    const tankIds = input.entries.map((entry) => entry.tankId)
+    const tanks = await this.tanks.find({
+      _id: { $in: tankIds },
+      tenantId,
+      status: FuelSetupStatus.ACTIVE,
+    }).lean<TankRecord[]>().exec()
+    if (tanks.length !== tankIds.length) throw new InvalidInputException('Select active fuel tanks.')
+    const tanksById = new Map(tanks.map((tank) => [tank._id.toHexString(), tank]))
+    const productIds = Array.from(new Set(tanks.map((tank) => tank.productId.toHexString())))
+      .map((hex) => new Types.ObjectId(hex))
+    const products = await this.products.find({
+      _id: { $in: productIds },
+      tenantId,
+    }).lean<ProductRecord[]>().exec()
+    const productsById = new Map(products.map((product) => [product._id.toHexString(), product]))
+
+    const created: FuelDeliveryRecord[] = []
+    for (const entry of input.entries) {
+      const tank = tanksById.get(entry.tankId.toHexString())!
+      const product = productsById.get(tank.productId.toHexString())
+      if (!product) throw new InvalidInputException('Select active fuel tanks.')
+      const idempotencyKey = `${input.idempotencyKey}:${entry.tankId.toHexString()}`
+      const existing = await this.deliveries
+        .findOne({ tenantId, idempotencyKey })
+        .lean<FuelDeliveryRecord>()
+        .exec()
+      if (existing) {
+        if (!existing.createdById.equals(actor.userId) || existing.deletedAt) {
+          throw new ConflictException('This idempotency key was already used for another tank reading.')
+        }
+        created.push(existing)
+        continue
+      }
+      try {
+        const reading = await this.deliveries.create({
+          tenantId,
+          deliveryDate: input.readingDate,
+          eventType: FuelDeliveryEventType.READING,
+          lines: [],
+          readings: [{
+            tankId: tank._id,
+            tankLabel: tank.label,
+            productId: product._id,
+            productName: product.name,
+            afterReading: decimal128(entry.reading),
+          }],
+          notes: input.notes,
+          createdById: actor.userId,
+          createdByName: actor.name,
+          idempotencyKey,
+        })
+        created.push(reading.toObject<FuelDeliveryRecord>())
+      } catch (error) {
+        if (!isDuplicateKeyError(error)) throw error
+        const winner = await this.deliveries
+          .findOne({ tenantId, idempotencyKey })
+          .lean<FuelDeliveryRecord>()
+          .exec()
+        if (!winner) throw new ConflictException('Unable to record this tank reading.')
+        created.push(winner)
+      }
+    }
+    return created
+  }
+
+  async updateReading(tenantId: Types.ObjectId, actor: FuelDeliveryActor, input: UpdateTankReadingInput) {
+    const existing = await this.deliveries
+      .findOne({ _id: input.readingId, tenantId, deletedAt: { $exists: false } })
+      .lean<FuelDeliveryRecord>()
+      .exec()
+    if (!existing) throw new NotFoundException('Tank reading not found.')
+    if (existing.eventType !== FuelDeliveryEventType.READING) {
+      throw new InvalidInputException('Only tank readings can be updated here.')
+    }
+    this.assertAuthorized(existing, actor, 'edit')
+    if (existing.revision !== input.expectedRevision) {
+      throw new ConflictException('Tank reading changed. Refresh and try again.')
+    }
+    const reading = existing.readings[0]
+    if (!reading) throw new ConflictException('Tank reading changed. Refresh and try again.')
+    const updated = await this.deliveries.findOneAndUpdate(
+      {
+        _id: input.readingId,
+        tenantId,
+        revision: input.expectedRevision,
+        deletedAt: { $exists: false },
+        ...(this.isAdministrator(actor) ? {} : { createdById: actor.userId }),
+      },
+      {
+        $set: {
+          deliveryDate: input.readingDate,
+          readings: [{
+            tankId: reading.tankId,
+            tankLabel: reading.tankLabel,
+            productId: reading.productId,
+            productName: reading.productName,
+            afterReading: decimal128(input.reading),
+          }],
+          ...(input.notes ? { notes: input.notes } : {}),
+          updatedById: actor.userId,
+          updatedByName: actor.name,
+        },
+        ...(input.notes ? {} : { $unset: { notes: 1 } }),
+        $inc: { revision: 1 },
+      },
+      { new: true, runValidators: true },
+    ).lean<FuelDeliveryRecord>().exec()
+    if (!updated) throw new ConflictException('Tank reading changed. Refresh and try again.')
+    return updated
+  }
+
+  async deleteReading(tenantId: Types.ObjectId, actor: FuelDeliveryActor, input: DeleteTankReadingInput) {
+    const existing = await this.deliveries
+      .findOne({ _id: input.readingId, tenantId, deletedAt: { $exists: false } })
+      .select({ createdById: 1, eventType: 1, revision: 1 })
+      .lean<Pick<FuelDeliveryRecord, 'createdById' | 'eventType' | 'revision'>>()
+      .exec()
+    if (!existing) throw new NotFoundException('Tank reading not found.')
+    if (existing.eventType !== FuelDeliveryEventType.READING) {
+      throw new InvalidInputException('Only tank readings can be deleted here.')
+    }
+    this.assertAuthorized(existing, actor, 'delete')
+    if (existing.revision !== input.expectedRevision) {
+      throw new ConflictException('Tank reading changed. Refresh and try again.')
+    }
+    const deleted = await this.deliveries.findOneAndUpdate(
+      {
+        _id: input.readingId,
+        tenantId,
+        revision: input.expectedRevision,
+        deletedAt: { $exists: false },
+        ...(this.isAdministrator(actor) ? {} : { createdById: actor.userId }),
+      },
+      {
+        $set: {
+          deletedAt: new Date(),
+          deletedById: actor.userId,
+          deletedByName: actor.name,
+        },
+        $inc: { revision: 1 },
+      },
+      { new: true, runValidators: true },
+    ).lean<FuelDeliveryRecord>().exec()
+    if (deleted) return deleted
+    throw new ConflictException('Tank reading changed. Refresh and try again.')
   }
 
   private async createSnapshots(tenantId: Types.ObjectId, input: CreateFuelDeliveryInput) {

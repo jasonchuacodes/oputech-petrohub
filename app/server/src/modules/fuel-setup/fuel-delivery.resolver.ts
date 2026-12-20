@@ -13,12 +13,18 @@ import { UserRole } from '../users/schemas/user.schema'
 import {
   createFuelDeliveryInputSchema,
   CreateFuelDeliveryInput,
+  createTankReadingsInputSchema,
+  CreateTankReadingsInput,
   deleteFuelDeliveryInputSchema,
   DeleteFuelDeliveryInput,
+  deleteTankReadingInputSchema,
+  DeleteTankReadingInput,
   fuelDeliveriesInputSchema,
   FuelDeliveriesInput,
   updateFuelDeliveryInputSchema,
   UpdateFuelDeliveryInput,
+  updateTankReadingInputSchema,
+  UpdateTankReadingInput,
 } from './fuel-delivery.schemas'
 import { FuelDeliveryRecord, FuelDeliveryService } from './fuel-delivery.service'
 import { FuelDeliveryEventType } from './schemas/fuel-delivery.schema'
@@ -75,6 +81,40 @@ export class FuelDeliveryResolver {
     @Args('input', new ZodValidationPipe(deleteFuelDeliveryInputSchema)) input: DeleteFuelDeliveryInput,
   ): Promise<GraphqlMutation['deleteFuelDelivery']> {
     return this.delivery(await this.deliveries.delete(tenant.tenantId, this.actor(actor, tenant.role), input), true)
+  }
+
+  @Mutation('createTankReadings')
+  @UseGuards(...writeGuards)
+  @RequireRoles(UserRole.SUPERADMIN, UserRole.ADMIN, UserRole.MEMBER)
+  async createReadings(
+    @CurrentActor() actor: AuthenticatedActor,
+    @CurrentTenant() tenant: AuthorizedTenant,
+    @Args('input', new ZodValidationPipe(createTankReadingsInputSchema)) input: CreateTankReadingsInput,
+  ): Promise<GraphqlMutation['createTankReadings']> {
+    const created = await this.deliveries.createReadings(tenant.tenantId, this.actor(actor, tenant.role), input)
+    return created.map((reading) => this.delivery(reading, true))
+  }
+
+  @Mutation('updateTankReading')
+  @UseGuards(...writeGuards)
+  @RequireRoles(UserRole.SUPERADMIN, UserRole.ADMIN, UserRole.MEMBER)
+  async updateReading(
+    @CurrentActor() actor: AuthenticatedActor,
+    @CurrentTenant() tenant: AuthorizedTenant,
+    @Args('input', new ZodValidationPipe(updateTankReadingInputSchema)) input: UpdateTankReadingInput,
+  ): Promise<GraphqlMutation['updateTankReading']> {
+    return this.delivery(await this.deliveries.updateReading(tenant.tenantId, this.actor(actor, tenant.role), input), true)
+  }
+
+  @Mutation('deleteTankReading')
+  @UseGuards(...writeGuards)
+  @RequireRoles(UserRole.SUPERADMIN, UserRole.ADMIN, UserRole.MEMBER)
+  async deleteReading(
+    @CurrentActor() actor: AuthenticatedActor,
+    @CurrentTenant() tenant: AuthorizedTenant,
+    @Args('input', new ZodValidationPipe(deleteTankReadingInputSchema)) input: DeleteTankReadingInput,
+  ): Promise<GraphqlMutation['deleteTankReading']> {
+    return this.delivery(await this.deliveries.deleteReading(tenant.tenantId, this.actor(actor, tenant.role), input), true)
   }
 
   private actor(actor: AuthenticatedActor, role: UserRole) {

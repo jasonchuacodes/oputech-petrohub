@@ -3,6 +3,7 @@ import { HydratedDocument, Schema as MongooseSchema, Types } from 'mongoose'
 
 export enum FuelDeliveryEventType {
   DELIVERY = 'delivery',
+  READING = 'reading',
   MANUAL_OVERRIDE = 'manual_override',
 }
 

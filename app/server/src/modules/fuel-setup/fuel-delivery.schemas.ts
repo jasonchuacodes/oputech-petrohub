@@ -15,6 +15,7 @@ const optionalNotesSchema = z.preprocess(
 export const fuelDeliveriesInputSchema = z.object({
   offset: z.number().int().min(0).default(0),
   limit: z.number().int().min(1).max(100).default(20),
+  eventType: z.enum(['delivery', 'reading', 'manual_override']).optional(),
 }).strict()
 export type FuelDeliveriesInput = z.infer<typeof fuelDeliveriesInputSchema>
 
@@ -52,3 +53,31 @@ export const deleteFuelDeliveryInputSchema = z.object({
   expectedRevision: z.number().int().min(0),
 }).strict()
 export type DeleteFuelDeliveryInput = z.infer<typeof deleteFuelDeliveryInputSchema>
+
+const tankReadingEntrySchema = z.object({
+  tankId: z.instanceof(Types.ObjectId),
+  reading: positiveDecimalSchema,
+}).strict()
+
+export const createTankReadingsInputSchema = z.object({
+  readingDate: localDateSchema,
+  entries: z.array(tankReadingEntrySchema).min(1).max(100),
+  notes: optionalNotesSchema,
+  idempotencyKey: z.string().trim().min(8).max(100),
+}).strict()
+export type CreateTankReadingsInput = z.infer<typeof createTankReadingsInputSchema>
+
+export const updateTankReadingInputSchema = z.object({
+  readingId: z.instanceof(Types.ObjectId),
+  expectedRevision: z.number().int().min(0),
+  readingDate: localDateSchema,
+  reading: positiveDecimalSchema,
+  notes: optionalNotesSchema,
+}).strict()
+export type UpdateTankReadingInput = z.infer<typeof updateTankReadingInputSchema>
+
+export const deleteTankReadingInputSchema = z.object({
+  readingId: z.instanceof(Types.ObjectId),
+  expectedRevision: z.number().int().min(0),
+}).strict()
+export type DeleteTankReadingInput = z.infer<typeof deleteTankReadingInputSchema>

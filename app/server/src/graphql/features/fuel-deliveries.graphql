@@ -6,11 +6,15 @@ extend type Mutation {
   createFuelDelivery(input: CreateFuelDeliveryInput!): FuelDelivery!
   updateFuelDelivery(input: UpdateFuelDeliveryInput!): FuelDelivery!
   deleteFuelDelivery(input: DeleteFuelDeliveryInput!): FuelDelivery!
+  createTankReadings(input: CreateTankReadingsInput!): [FuelDelivery!]!
+  updateTankReading(input: UpdateTankReadingInput!): FuelDelivery!
+  deleteTankReading(input: DeleteTankReadingInput!): FuelDelivery!
 }
 
 input FuelDeliveriesInput {
   offset: Int = 0
   limit: Int = 20
+  eventType: FuelDeliveryEventType
 }
 
 input FuelDeliveryLineInput {
@@ -43,6 +47,31 @@ input UpdateFuelDeliveryInput {
 
 input DeleteFuelDeliveryInput {
   deliveryId: ObjectId!
+  expectedRevision: Int!
+}
+
+input TankReadingEntryInput {
+  tankId: ObjectId!
+  reading: Decimal!
+}
+
+input CreateTankReadingsInput {
+  readingDate: String!
+  entries: [TankReadingEntryInput!]!
+  notes: String
+  idempotencyKey: String!
+}
+
+input UpdateTankReadingInput {
+  readingId: ObjectId!
+  expectedRevision: Int!
+  readingDate: String!
+  reading: Decimal!
+  notes: String
+}
+
+input DeleteTankReadingInput {
+  readingId: ObjectId!
   expectedRevision: Int!
 }
 
@@ -81,4 +110,4 @@ type FuelTankReading {
   afterReading: Decimal!
 }
 
-enum FuelDeliveryEventType { delivery manual_override }
+enum FuelDeliveryEventType { delivery reading manual_override }
