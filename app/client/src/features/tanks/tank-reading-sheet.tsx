@@ -51,7 +51,6 @@ export function TankReadingSheet({
   const [error, setError] = useState<string>();
   const pending = createReadings.isPending || updateReading.isPending;
 
-  const editReading = reading?.readings[0];
   const displayedTanks = reading
     ? reading.readings.map((item) => ({
         tankId: item.tankId,
@@ -77,22 +76,25 @@ export function TankReadingSheet({
     event.preventDefault();
     setError(undefined);
     if (reading) {
-      const nextReading = editReading ? entries[editReading.tankId] : undefined;
-      if (!nextReading || !positiveDecimalPattern.test(nextReading)) {
-        return setError('Enter a tank reading using up to 3 decimal places.');
+      const filled = reading.readings.map((item) => [item.tankId, entries[item.tankId] ?? ''] as const);
+      if (filled.some(([, value]) => value.trim().length === 0)) {
+        return setError('Enter a reading for every tank.');
+      }
+      if (filled.some(([, value]) => !positiveDecimalPattern.test(value))) {
+        return setError('Enter tank readings using up to 3 decimal places.');
       }
       try {
         await updateReading.mutateAsync({
           readingId: reading.id,
           expectedRevision: reading.revision,
           readingDate,
-          reading: nextReading,
+          entries: filled.map(([tankId, value]) => ({ tankId, reading: value })),
           notes: notes.trim() || null,
         });
-        toast.success('Tank reading updated');
+        toast.success(filled.length === 1 ? 'Tank reading updated' : 'Tank readings updated');
         onClose();
       } catch {
-        setError('Unable to update the tank reading. Refresh and try again.');
+        setError('Unable to update the tank readings. Refresh and try again.');
       }
       return;
     }
@@ -122,7 +124,7 @@ export function TankReadingSheet({
       title={reading ? 'Edit tank reading' : 'Record tank readings'}
       description={
         reading
-          ? 'Update the dipped reading for this tank.'
+          ? 'Update the dipped readings for this record.'
           : 'Enter dipped readings for each tank measured on this date.'
       }
       icon={reading ? ClipboardPenLine : Gauge}
@@ -153,44 +155,34 @@ export function TankReadingSheet({
             </legend>
             <p className="mt-1 text-sm text-text-secondary">
               {reading
-                ? 'Update the dipped reading for this tank.'
+                ? 'Update the dipped reading for each tank in this record.'
                 : 'Enter a reading for each tank you dipped. Leave blank to skip a tank.'}
             </p>
             <div className="mt-3 overflow-hidden rounded-md border border-border/70">
               {displayedTanks.map((tank) => (
                 <div
                   key={tank.tankId}
-                  className="grid gap-3 border-b border-border/60 p-4 last:border-0 sm:grid-cols-[minmax(0,1fr)_minmax(8rem,14rem)] sm:items-center"
+                  className="flex items-center gap-3 border-b border-border/60 p-4 last:border-0"
                 >
-                  <div className="flex min-w-0 items-center gap-3">
-                    <FuelProductIcon color={tank.color} className="size-4 shrink-0" />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-medium text-text-heading">{tank.tankLabel}</p>
-                      <p className="truncate text-xs text-text-tertiary">{tank.productName}</p>
-                    </div>
+                  <FuelProductIcon color={tank.color} className="size-4 shrink-0" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-medium text-text-heading">{tank.tankLabel}</p>
+                    <p className="truncate text-xs text-text-tertiary">{tank.productName}</p>
                   </div>
-                  <div className="relative">
-                    <Input
-                      aria-label={`Reading for ${tank.tankLabel}`}
-                      inputMode="decimal"
-                      placeholder="0"
-                      disabled={pending}
-                      className="pr-9 text-right tabular-nums"
-                      value={entries[tank.tankId] ?? ''}
-                      onChange={(event) =>
-                        setEntries((current) => ({
-                          ...current,
-                          [tank.tankId]: event.target.value,
-                        }))
-                      }
-                    />
-                    <span
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-text-tertiary"
-                    >
-                      L
-                    </span>
-                  </div>
+                  <Input
+                    aria-label={`Reading for ${tank.tankLabel}`}
+                    inputMode="decimal"
+                    placeholder="0"
+                    disabled={pending}
+                    className="w-32 shrink-0 text-right tabular-nums"
+                    value={entries[tank.tankId] ?? ''}
+                    onChange={(event) =>
+                      setEntries((current) => ({
+                        ...current,
+                        [tank.tankId]: event.target.value,
+                      }))
+                    }
+                  />
                 </div>
               ))}
               {displayedTanks.length === 0 && (

@@ -234,7 +234,8 @@ function summary(item: FuelDeliveryFieldsFragment) {
   if (item.eventType === 'reading') {
     const first = item.readings[0]
     if (!first) return 'Tank reading'
-    return `${first.tankLabel}: ${formatNumber(first.afterReading)} L`
+    const base = `${first.tankLabel}: ${formatNumber(first.afterReading)}`
+    return item.readings.length > 1 ? `${base} · +${item.readings.length - 1} more` : base
   }
   return item.lines.map((line) => `${line.productName}: ${formatNumber(line.quantity)} L`).join(' · ')
 }
