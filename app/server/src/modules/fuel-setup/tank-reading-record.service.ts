@@ -5,102 +5,102 @@ import { ConflictException, ForbiddenException, InvalidInputException, NotFoundE
 import { decimal, decimal128 } from '../../common/numeric/decimal'
 import { UserRole } from '../users/schemas/user.schema'
 import {
-  CreateFuelDeliveryInput,
-  CreateTankReadingsInput,
-  DeleteFuelDeliveryInput,
+  CreateDeliveryInput,
+  CreateTankReadingInput,
+  DeleteDeliveryInput,
   DeleteTankReadingInput,
-  FuelDeliveriesInput,
-  UpdateFuelDeliveryInput,
+  TankReadingRecordsInput,
+  UpdateDeliveryInput,
   UpdateTankReadingInput,
-} from './fuel-delivery.schemas'
-import { FuelDelivery, FuelDeliveryEventType } from './schemas/fuel-delivery.schema'
+} from './tank-reading-record.schemas'
+import { TankReadingKind, TankReadingRecord } from './schemas/tank-reading-record.schema'
 import { FuelProduct, FuelSetupStatus } from './schemas/fuel-product.schema'
 import { FuelTank } from './schemas/fuel-tank.schema'
 
-export type FuelDeliveryActor = { userId: Types.ObjectId; name: string; role: UserRole }
-export type FuelDeliveryRecord = FuelDelivery & { _id: Types.ObjectId }
+export type TankReadingRecordActor = { userId: Types.ObjectId; name: string; role: UserRole }
+export type TankReadingRecordEntity = TankReadingRecord & { _id: Types.ObjectId }
 type ProductRecord = FuelProduct & { _id: Types.ObjectId }
 type TankRecord = FuelTank & { _id: Types.ObjectId }
 
 @Injectable()
-export class FuelDeliveryService {
+export class TankReadingRecordService {
   constructor(
-    @InjectModel(FuelDelivery.name) private readonly deliveries: Model<FuelDelivery>,
+    @InjectModel(TankReadingRecord.name) private readonly records: Model<TankReadingRecord>,
     @InjectModel(FuelProduct.name) private readonly products: Model<FuelProduct>,
     @InjectModel(FuelTank.name) private readonly tanks: Model<FuelTank>,
   ) {}
 
-  async list(tenantId: Types.ObjectId, input: FuelDeliveriesInput) {
+  async list(tenantId: Types.ObjectId, input: TankReadingRecordsInput) {
     const filter: Record<string, unknown> = { tenantId, deletedAt: { $exists: false } }
-    if (input.eventType) filter.eventType = input.eventType
+    if (input.kind) filter.kind = input.kind
     const [items, totalCount] = await Promise.all([
-      this.deliveries
+      this.records
         .find(filter)
-        .sort({ deliveryDate: -1, createdAt: -1, _id: -1 })
+        .sort({ readingDate: -1, createdAt: -1, _id: -1 })
         .skip(input.offset)
         .limit(input.limit)
-        .lean<FuelDeliveryRecord[]>()
+        .lean<TankReadingRecordEntity[]>()
         .exec(),
-      this.deliveries.countDocuments(filter).exec(),
+      this.records.countDocuments(filter).exec(),
     ])
     return { items, totalCount }
   }
 
-  async create(tenantId: Types.ObjectId, actor: FuelDeliveryActor, input: CreateFuelDeliveryInput) {
-    const existing = await this.deliveries
+  async createDelivery(tenantId: Types.ObjectId, actor: TankReadingRecordActor, input: CreateDeliveryInput) {
+    const existing = await this.records
       .findOne({ tenantId, idempotencyKey: input.idempotencyKey })
-      .lean<FuelDeliveryRecord>()
+      .lean<TankReadingRecordEntity>()
       .exec()
-    if (existing) return this.assertMatchingCreate(existing, input, actor.userId)
+    if (existing) return this.assertMatchingDeliveryCreate(existing, input, actor.userId)
 
-    const snapshots = await this.createSnapshots(tenantId, input)
+    const snapshots = await this.createDeliverySnapshots(tenantId, input)
     try {
-      const delivery = await this.deliveries.create({
+      const record = await this.records.create({
         tenantId,
-        deliveryDate: input.deliveryDate,
-        eventType: FuelDeliveryEventType.DELIVERY,
+        readingDate: input.readingDate,
+        kind: TankReadingKind.DELIVERY,
         ...snapshots,
         notes: input.notes,
         createdById: actor.userId,
         createdByName: actor.name,
         idempotencyKey: input.idempotencyKey,
       })
-      return delivery.toObject<FuelDeliveryRecord>()
+      return record.toObject<TankReadingRecordEntity>()
     } catch (error) {
       if (!isDuplicateKeyError(error)) throw error
-      const winner = await this.deliveries
+      const winner = await this.records
         .findOne({ tenantId, idempotencyKey: input.idempotencyKey })
-        .lean<FuelDeliveryRecord>()
+        .lean<TankReadingRecordEntity>()
         .exec()
       if (!winner) throw new ConflictException('Unable to record this fuel delivery.')
-      return this.assertMatchingCreate(winner, input, actor.userId)
+      return this.assertMatchingDeliveryCreate(winner, input, actor.userId)
     }
   }
 
-  async update(tenantId: Types.ObjectId, actor: FuelDeliveryActor, input: UpdateFuelDeliveryInput) {
-    const existing = await this.deliveries
-      .findOne({ _id: input.deliveryId, tenantId, deletedAt: { $exists: false } })
-      .lean<FuelDeliveryRecord>()
+  async updateDelivery(tenantId: Types.ObjectId, actor: TankReadingRecordActor, input: UpdateDeliveryInput) {
+    const existing = await this.records
+      .findOne({ _id: input.recordId, tenantId, deletedAt: { $exists: false } })
+      .lean<TankReadingRecordEntity>()
       .exec()
     if (!existing) throw new NotFoundException('Fuel delivery not found.')
     this.assertAuthorized(existing, actor, 'edit')
-    if (existing.eventType === FuelDeliveryEventType.MANUAL_OVERRIDE) {
+    if (existing.kind === TankReadingKind.MANUAL_OVERRIDE) {
       throw new InvalidInputException('Manual reading overrides are managed through fuel tank settings.')
     }
-    if (existing.eventType === FuelDeliveryEventType.READING) {
+    if (existing.kind === TankReadingKind.DIPPED) {
       throw new InvalidInputException('Tank readings are managed separately from deliveries.')
     }
     if (existing.revision !== input.expectedRevision) {
       throw new ConflictException('Fuel delivery changed. Refresh and try again.')
     }
-    this.assertSameReferences(existing, input)
-    this.assertReadingOrder(input.readings)
+    this.assertSameDeliveryReferences(existing, input)
+    this.assertReadingOrder(input.tankReadings)
 
     const linesByProduct = new Map(existing.lines.map((line) => [line.productId.toHexString(), line]))
-    const readingsByTank = new Map(existing.readings.map((reading) => [reading.tankId.toHexString(), reading]))
-    const updated = await this.deliveries.findOneAndUpdate(
+    const readingsByTank = new Map(existing.tankReadings.map((reading) => [reading.tankId.toHexString(), reading]))
+    const updated = await this.records.findOneAndUpdate(
       {
-        _id: input.deliveryId,
+        _id: input.recordId,
         tenantId,
         revision: input.expectedRevision,
         deletedAt: { $exists: false },
@@ -108,13 +108,13 @@ export class FuelDeliveryService {
       },
       {
         $set: {
-          deliveryDate: input.deliveryDate,
+          readingDate: input.readingDate,
           lines: input.lines.map((line) => ({
             productId: line.productId,
             productName: linesByProduct.get(line.productId.toHexString())!.productName,
             quantity: decimal128(line.quantity),
           })),
-          readings: input.readings.map((reading) => {
+          tankReadings: input.tankReadings.map((reading) => {
             const snapshot = readingsByTank.get(reading.tankId.toHexString())!
             return {
               tankId: reading.tankId,
@@ -133,31 +133,31 @@ export class FuelDeliveryService {
         $inc: { revision: 1 },
       },
       { new: true, runValidators: true },
-    ).lean<FuelDeliveryRecord>().exec()
+    ).lean<TankReadingRecordEntity>().exec()
     if (!updated) throw new ConflictException('Fuel delivery changed. Refresh and try again.')
     return updated
   }
 
-  async delete(tenantId: Types.ObjectId, actor: FuelDeliveryActor, input: DeleteFuelDeliveryInput) {
-    const existing = await this.deliveries
-      .findOne({ _id: input.deliveryId, tenantId, deletedAt: { $exists: false } })
-      .select({ createdById: 1, eventType: 1, revision: 1 })
-      .lean<Pick<FuelDeliveryRecord, 'createdById' | 'eventType' | 'revision'>>()
+  async deleteDelivery(tenantId: Types.ObjectId, actor: TankReadingRecordActor, input: DeleteDeliveryInput) {
+    const existing = await this.records
+      .findOne({ _id: input.recordId, tenantId, deletedAt: { $exists: false } })
+      .select({ createdById: 1, kind: 1, revision: 1 })
+      .lean<Pick<TankReadingRecordEntity, 'createdById' | 'kind' | 'revision'>>()
       .exec()
     if (!existing) throw new NotFoundException('Fuel delivery not found.')
     this.assertAuthorized(existing, actor, 'delete')
-    if (existing.eventType === FuelDeliveryEventType.MANUAL_OVERRIDE) {
+    if (existing.kind === TankReadingKind.MANUAL_OVERRIDE) {
       throw new InvalidInputException('Manual reading overrides cannot be deleted from delivery history.')
     }
-    if (existing.eventType === FuelDeliveryEventType.READING) {
+    if (existing.kind === TankReadingKind.DIPPED) {
       throw new InvalidInputException('Tank readings are managed separately from deliveries.')
     }
     if (existing.revision !== input.expectedRevision) {
       throw new ConflictException('Fuel delivery changed. Refresh and try again.')
     }
-    const deleted = await this.deliveries.findOneAndUpdate(
+    const deleted = await this.records.findOneAndUpdate(
       {
-        _id: input.deliveryId,
+        _id: input.recordId,
         tenantId,
         revision: input.expectedRevision,
         deletedAt: { $exists: false },
@@ -172,67 +172,67 @@ export class FuelDeliveryService {
         $inc: { revision: 1 },
       },
       { new: true, runValidators: true },
-    ).lean<FuelDeliveryRecord>().exec()
+    ).lean<TankReadingRecordEntity>().exec()
     if (deleted) return deleted
     throw new ConflictException('Fuel delivery changed. Refresh and try again.')
   }
 
-  async createReadings(tenantId: Types.ObjectId, actor: FuelDeliveryActor, input: CreateTankReadingsInput) {
-    this.assertUnique(input.entries.map((entry) => entry.tankId), 'Each tank can only be entered once.')
-    const existing = await this.deliveries
+  async createTankReading(tenantId: Types.ObjectId, actor: TankReadingRecordActor, input: CreateTankReadingInput) {
+    this.assertUnique(input.tankReadings.map((entry) => entry.tankId), 'Each tank can only be entered once.')
+    const existing = await this.records
       .findOne({ tenantId, idempotencyKey: input.idempotencyKey })
-      .lean<FuelDeliveryRecord>()
+      .lean<TankReadingRecordEntity>()
       .exec()
-    if (existing) return this.assertMatchingReadingCreate(existing, input, actor.userId)
+    if (existing) return this.assertMatchingTankReadingCreate(existing, input, actor.userId)
 
-    const snapshots = await this.readingSnapshots(tenantId, input.entries)
+    const snapshots = await this.dippedSnapshots(tenantId, input.tankReadings)
     try {
-      const reading = await this.deliveries.create({
+      const record = await this.records.create({
         tenantId,
-        deliveryDate: input.readingDate,
-        eventType: FuelDeliveryEventType.READING,
+        readingDate: input.readingDate,
+        kind: TankReadingKind.DIPPED,
         lines: [],
-        readings: snapshots,
+        tankReadings: snapshots,
         notes: input.notes,
         createdById: actor.userId,
         createdByName: actor.name,
         idempotencyKey: input.idempotencyKey,
       })
-      return reading.toObject<FuelDeliveryRecord>()
+      return record.toObject<TankReadingRecordEntity>()
     } catch (error) {
       if (!isDuplicateKeyError(error)) throw error
-      const winner = await this.deliveries
+      const winner = await this.records
         .findOne({ tenantId, idempotencyKey: input.idempotencyKey })
-        .lean<FuelDeliveryRecord>()
+        .lean<TankReadingRecordEntity>()
         .exec()
       if (!winner) throw new ConflictException('Unable to record this tank reading.')
-      return this.assertMatchingReadingCreate(winner, input, actor.userId)
+      return this.assertMatchingTankReadingCreate(winner, input, actor.userId)
     }
   }
 
-  async updateReading(tenantId: Types.ObjectId, actor: FuelDeliveryActor, input: UpdateTankReadingInput) {
-    this.assertUnique(input.entries.map((entry) => entry.tankId), 'Each tank can only be entered once.')
-    const existing = await this.deliveries
-      .findOne({ _id: input.readingId, tenantId, deletedAt: { $exists: false } })
-      .lean<FuelDeliveryRecord>()
+  async updateTankReading(tenantId: Types.ObjectId, actor: TankReadingRecordActor, input: UpdateTankReadingInput) {
+    this.assertUnique(input.tankReadings.map((entry) => entry.tankId), 'Each tank can only be entered once.')
+    const existing = await this.records
+      .findOne({ _id: input.recordId, tenantId, deletedAt: { $exists: false } })
+      .lean<TankReadingRecordEntity>()
       .exec()
     if (!existing) throw new NotFoundException('Tank reading not found.')
-    if (existing.eventType !== FuelDeliveryEventType.READING) {
+    if (existing.kind !== TankReadingKind.DIPPED) {
       throw new InvalidInputException('Only tank readings can be updated here.')
     }
     this.assertAuthorized(existing, actor, 'edit')
     if (existing.revision !== input.expectedRevision) {
       throw new ConflictException('Tank reading changed. Refresh and try again.')
     }
-    const existingTanks = new Set(existing.readings.map((reading) => reading.tankId.toHexString()))
-    const inputTanks = new Set(input.entries.map((entry) => entry.tankId.toHexString()))
+    const existingTanks = new Set(existing.tankReadings.map((reading) => reading.tankId.toHexString()))
+    const inputTanks = new Set(input.tankReadings.map((entry) => entry.tankId.toHexString()))
     if (!sameSet(existingTanks, inputTanks)) {
       throw new InvalidInputException('Tanks cannot be changed. Delete this reading and create a new one instead.')
     }
-    const readingsByTank = new Map(existing.readings.map((reading) => [reading.tankId.toHexString(), reading]))
-    const updated = await this.deliveries.findOneAndUpdate(
+    const readingsByTank = new Map(existing.tankReadings.map((reading) => [reading.tankId.toHexString(), reading]))
+    const updated = await this.records.findOneAndUpdate(
       {
-        _id: input.readingId,
+        _id: input.recordId,
         tenantId,
         revision: input.expectedRevision,
         deletedAt: { $exists: false },
@@ -240,8 +240,8 @@ export class FuelDeliveryService {
       },
       {
         $set: {
-          deliveryDate: input.readingDate,
-          readings: input.entries.map((entry) => {
+          readingDate: input.readingDate,
+          tankReadings: input.tankReadings.map((entry) => {
             const snapshot = readingsByTank.get(entry.tankId.toHexString())!
             return {
               tankId: snapshot.tankId,
@@ -259,28 +259,28 @@ export class FuelDeliveryService {
         $inc: { revision: 1 },
       },
       { new: true, runValidators: true },
-    ).lean<FuelDeliveryRecord>().exec()
+    ).lean<TankReadingRecordEntity>().exec()
     if (!updated) throw new ConflictException('Tank reading changed. Refresh and try again.')
     return updated
   }
 
-  async deleteReading(tenantId: Types.ObjectId, actor: FuelDeliveryActor, input: DeleteTankReadingInput) {
-    const existing = await this.deliveries
-      .findOne({ _id: input.readingId, tenantId, deletedAt: { $exists: false } })
-      .select({ createdById: 1, eventType: 1, revision: 1 })
-      .lean<Pick<FuelDeliveryRecord, 'createdById' | 'eventType' | 'revision'>>()
+  async deleteTankReading(tenantId: Types.ObjectId, actor: TankReadingRecordActor, input: DeleteTankReadingInput) {
+    const existing = await this.records
+      .findOne({ _id: input.recordId, tenantId, deletedAt: { $exists: false } })
+      .select({ createdById: 1, kind: 1, revision: 1 })
+      .lean<Pick<TankReadingRecordEntity, 'createdById' | 'kind' | 'revision'>>()
       .exec()
     if (!existing) throw new NotFoundException('Tank reading not found.')
-    if (existing.eventType !== FuelDeliveryEventType.READING) {
+    if (existing.kind !== TankReadingKind.DIPPED) {
       throw new InvalidInputException('Only tank readings can be deleted here.')
     }
     this.assertAuthorized(existing, actor, 'delete')
     if (existing.revision !== input.expectedRevision) {
       throw new ConflictException('Tank reading changed. Refresh and try again.')
     }
-    const deleted = await this.deliveries.findOneAndUpdate(
+    const deleted = await this.records.findOneAndUpdate(
       {
-        _id: input.readingId,
+        _id: input.recordId,
         tenantId,
         revision: input.expectedRevision,
         deletedAt: { $exists: false },
@@ -295,15 +295,15 @@ export class FuelDeliveryService {
         $inc: { revision: 1 },
       },
       { new: true, runValidators: true },
-    ).lean<FuelDeliveryRecord>().exec()
+    ).lean<TankReadingRecordEntity>().exec()
     if (deleted) return deleted
     throw new ConflictException('Tank reading changed. Refresh and try again.')
   }
 
-  private async createSnapshots(tenantId: Types.ObjectId, input: CreateFuelDeliveryInput) {
+  private async createDeliverySnapshots(tenantId: Types.ObjectId, input: CreateDeliveryInput) {
     this.assertUnique(input.lines.map((line) => line.productId), 'Each delivered product can only be entered once.')
-    this.assertUnique(input.readings.map((reading) => reading.tankId), 'Each tank can only be entered once.')
-    this.assertReadingOrder(input.readings)
+    this.assertUnique(input.tankReadings.map((reading) => reading.tankId), 'Each tank can only be entered once.')
+    this.assertReadingOrder(input.tankReadings)
 
     const productIds = input.lines.map((line) => line.productId)
     const products = await this.products.find({
@@ -320,7 +320,7 @@ export class FuelDeliveryService {
       status: FuelSetupStatus.ACTIVE,
     }).sort({ label: 1 }).lean<TankRecord[]>().exec()
     const expectedTankIds = new Set(tanks.map((tank) => tank._id.toHexString()))
-    const submittedTankIds = new Set(input.readings.map((reading) => reading.tankId.toHexString()))
+    const submittedTankIds = new Set(input.tankReadings.map((reading) => reading.tankId.toHexString()))
     if (!sameSet(expectedTankIds, submittedTankIds)) {
       throw new InvalidInputException('Enter before and after readings for every active tank assigned to the delivered products.')
     }
@@ -332,7 +332,7 @@ export class FuelDeliveryService {
         productName: productsById.get(line.productId.toHexString())!.name,
         quantity: decimal128(line.quantity),
       })),
-      readings: input.readings.map((reading) => {
+      tankReadings: input.tankReadings.map((reading) => {
         const tank = tanksById.get(reading.tankId.toHexString())!
         const product = productsById.get(tank.productId.toHexString())!
         return {
@@ -347,7 +347,7 @@ export class FuelDeliveryService {
     }
   }
 
-  private async readingSnapshots(tenantId: Types.ObjectId, entries: CreateTankReadingsInput['entries']) {
+  private async dippedSnapshots(tenantId: Types.ObjectId, entries: CreateTankReadingInput['tankReadings']) {
     const tankIds = entries.map((entry) => entry.tankId)
     const tanks = await this.tanks.find({
       _id: { $in: tankIds },
@@ -378,40 +378,40 @@ export class FuelDeliveryService {
     })
   }
 
-  private assertMatchingReadingCreate(
-    existing: FuelDeliveryRecord,
-    input: CreateTankReadingsInput,
+  private assertMatchingTankReadingCreate(
+    existing: TankReadingRecordEntity,
+    input: CreateTankReadingInput,
     actorId: Types.ObjectId,
   ) {
     if (
       !existing.createdById.equals(actorId) ||
       existing.deletedAt ||
-      existing.deliveryDate !== input.readingDate ||
+      existing.readingDate !== input.readingDate ||
       existing.notes !== input.notes ||
-      !sameReadingEntries(existing.readings, input.entries)
+      !sameDippedEntries(existing.tankReadings, input.tankReadings)
     ) throw new ConflictException('This idempotency key was already used for another tank reading.')
     return existing
   }
 
-  private assertMatchingCreate(existing: FuelDeliveryRecord, input: CreateFuelDeliveryInput, actorId: Types.ObjectId) {
+  private assertMatchingDeliveryCreate(existing: TankReadingRecordEntity, input: CreateDeliveryInput, actorId: Types.ObjectId) {
     if (
       !existing.createdById.equals(actorId) ||
       existing.deletedAt ||
-      existing.deliveryDate !== input.deliveryDate ||
+      existing.readingDate !== input.readingDate ||
       existing.notes !== input.notes ||
       !sameDecimalEntries(existing.lines, input.lines) ||
-      !sameReadings(existing, input)
+      !sameDeliveryReadings(existing, input)
     ) throw new ConflictException('This idempotency key was already used for another fuel delivery.')
     return existing
   }
 
-  private assertSameReferences(existing: FuelDeliveryRecord, input: UpdateFuelDeliveryInput) {
+  private assertSameDeliveryReferences(existing: TankReadingRecordEntity, input: UpdateDeliveryInput) {
     this.assertUnique(input.lines.map((line) => line.productId), 'Each delivered product can only be entered once.')
-    this.assertUnique(input.readings.map((reading) => reading.tankId), 'Each tank can only be entered once.')
+    this.assertUnique(input.tankReadings.map((reading) => reading.tankId), 'Each tank can only be entered once.')
     const existingProducts = new Set(existing.lines.map((line) => line.productId.toHexString()))
     const inputProducts = new Set(input.lines.map((line) => line.productId.toHexString()))
-    const existingTanks = new Set(existing.readings.map((reading) => reading.tankId.toHexString()))
-    const inputTanks = new Set(input.readings.map((reading) => reading.tankId.toHexString()))
+    const existingTanks = new Set(existing.tankReadings.map((reading) => reading.tankId.toHexString()))
+    const inputTanks = new Set(input.tankReadings.map((reading) => reading.tankId.toHexString()))
     if (!sameSet(existingProducts, inputProducts) || !sameSet(existingTanks, inputTanks)) {
       throw new InvalidInputException('Delivered products and tanks cannot be changed. Delete this record and create a new one instead.')
     }
@@ -428,16 +428,16 @@ export class FuelDeliveryService {
   }
 
   private assertAuthorized(
-    delivery: Pick<FuelDeliveryRecord, 'createdById'>,
-    actor: FuelDeliveryActor,
+    record: Pick<TankReadingRecordEntity, 'createdById'>,
+    actor: TankReadingRecordActor,
     action: 'edit' | 'delete',
   ) {
-    if (!this.isAdministrator(actor) && !delivery.createdById.equals(actor.userId)) {
-      throw new ForbiddenException(`Only the delivery creator or an administrator can ${action} this fuel delivery.`)
+    if (!this.isAdministrator(actor) && !record.createdById.equals(actor.userId)) {
+      throw new ForbiddenException(`Only the record creator or an administrator can ${action} this record.`)
     }
   }
 
-  private isAdministrator(actor: FuelDeliveryActor) {
+  private isAdministrator(actor: TankReadingRecordActor) {
     return actor.role === UserRole.ADMIN || actor.role === UserRole.SUPERADMIN
   }
 }
@@ -457,9 +457,9 @@ function sameDecimalEntries(
   })
 }
 
-function sameReadings(existing: FuelDeliveryRecord, input: CreateFuelDeliveryInput) {
-  const byTank = new Map(existing.readings.map((reading) => [reading.tankId.toHexString(), reading]))
-  return byTank.size === input.readings.length && input.readings.every((reading) => {
+function sameDeliveryReadings(existing: TankReadingRecordEntity, input: CreateDeliveryInput) {
+  const byTank = new Map(existing.tankReadings.map((reading) => [reading.tankId.toHexString(), reading]))
+  return byTank.size === input.tankReadings.length && input.tankReadings.every((reading) => {
     const stored = byTank.get(reading.tankId.toHexString())
     return stored !== undefined && stored.beforeReading !== undefined &&
       decimal(stored.beforeReading).equals(reading.beforeReading) &&
@@ -467,7 +467,7 @@ function sameReadings(existing: FuelDeliveryRecord, input: CreateFuelDeliveryInp
   })
 }
 
-function sameReadingEntries(
+function sameDippedEntries(
   stored: Array<{ tankId: Types.ObjectId; afterReading: Types.Decimal128 }>,
   submitted: Array<{ tankId: Types.ObjectId; reading: string }>,
 ) {

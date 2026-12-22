@@ -582,7 +582,7 @@ describe('authentication', () => {
       fuelProducts: 0,
       pumpMeters: 0,
       fuelTanks: 0,
-      fuelDeliveries: 0,
+      tankReadingRecords: 0,
       inventoryProducts: 0,
       stockMovements: 0,
       attendanceSessions: 1,

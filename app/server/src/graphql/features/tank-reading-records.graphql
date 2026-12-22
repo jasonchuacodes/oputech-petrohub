@@ -1,0 +1,113 @@
+extend type Query {
+  tankReadingRecords(input: TankReadingRecordsInput!): TankReadingRecordPage!
+}
+
+extend type Mutation {
+  createDelivery(input: CreateDeliveryInput!): TankReadingRecord!
+  updateDelivery(input: UpdateDeliveryInput!): TankReadingRecord!
+  deleteDelivery(input: DeleteDeliveryInput!): TankReadingRecord!
+  createTankReading(input: CreateTankReadingInput!): TankReadingRecord!
+  updateTankReading(input: UpdateTankReadingInput!): TankReadingRecord!
+  deleteTankReading(input: DeleteTankReadingInput!): TankReadingRecord!
+}
+
+input TankReadingRecordsInput {
+  offset: Int = 0
+  limit: Int = 20
+  kind: TankReadingKind
+}
+
+input DeliveryLineInput {
+  productId: ObjectId!
+  quantity: Decimal!
+}
+
+input DeliveryReadingInput {
+  tankId: ObjectId!
+  beforeReading: Decimal!
+  afterReading: Decimal!
+}
+
+input CreateDeliveryInput {
+  readingDate: String!
+  lines: [DeliveryLineInput!]!
+  tankReadings: [DeliveryReadingInput!]!
+  notes: String
+  idempotencyKey: String!
+}
+
+input UpdateDeliveryInput {
+  recordId: ObjectId!
+  expectedRevision: Int!
+  readingDate: String!
+  lines: [DeliveryLineInput!]!
+  tankReadings: [DeliveryReadingInput!]!
+  notes: String
+}
+
+input DeleteDeliveryInput {
+  recordId: ObjectId!
+  expectedRevision: Int!
+}
+
+input TankReadingInput {
+  tankId: ObjectId!
+  reading: Decimal!
+}
+
+input CreateTankReadingInput {
+  readingDate: String!
+  tankReadings: [TankReadingInput!]!
+  notes: String
+  idempotencyKey: String!
+}
+
+input UpdateTankReadingInput {
+  recordId: ObjectId!
+  expectedRevision: Int!
+  readingDate: String!
+  tankReadings: [TankReadingInput!]!
+  notes: String
+}
+
+input DeleteTankReadingInput {
+  recordId: ObjectId!
+  expectedRevision: Int!
+}
+
+type TankReadingRecordPage {
+  items: [TankReadingRecord!]!
+  totalCount: Int!
+}
+
+type TankReadingRecord {
+  id: ObjectId!
+  kind: TankReadingKind!
+  canManage: Boolean!
+  readingDate: String!
+  lines: [DeliveryLine!]!
+  tankReadings: [TankReading!]!
+  notes: String
+  createdByName: String!
+  updatedByName: String
+  createdAt: String!
+  updatedAt: String!
+  revision: Int!
+}
+
+type DeliveryLine {
+  productId: ObjectId!
+  productName: String!
+  quantity: Decimal!
+}
+
+type TankReading {
+  tankId: ObjectId!
+  tankLabel: String!
+  productId: ObjectId!
+  productName: String!
+  beforeReading: Decimal
+  afterReading: Decimal!
+}
+
+enum TankReadingKind { delivery dipped manual_override }

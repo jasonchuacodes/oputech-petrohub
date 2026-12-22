@@ -193,42 +193,42 @@ describe('fuel setup pump readings', () => {
     }`, { input: { label: 'Member tank', productId } })
     expect(forbidden.body.errors?.[0]?.extensions?.originalError).toMatchObject({ code: 'FORBIDDEN' })
 
-    const created = await graphql(memberToken, `mutation ($input: CreateFuelDeliveryInput!) {
-      createFuelDelivery(input: $input) { id deliveryDate createdByName canManage revision readings { tankId beforeReading afterReading } }
+    const created = await graphql(memberToken, `mutation ($input: CreateDeliveryInput!) {
+      createDelivery(input: $input) { id readingDate createdByName canManage revision tankReadings { tankId beforeReading afterReading } }
     }`, {
       input: {
-        deliveryDate: '2026-11-15',
+        readingDate: '2026-11-15',
         lines: [{ productId, quantity: '2000' }],
-        readings: [{ tankId: tank.id, beforeReading: '100', afterReading: '581' }],
+        tankReadings: [{ tankId: tank.id, beforeReading: '100', afterReading: '581' }],
         notes: 'Delivery completed',
         idempotencyKey: 'fuel-delivery-member-1',
       },
     })
     expect(created.body.errors).toBeUndefined()
-    expect(created.body.data.createFuelDelivery).toMatchObject({
-      deliveryDate: '2026-11-15',
+    expect(created.body.data.createDelivery).toMatchObject({
+      readingDate: '2026-11-15',
       createdByName: 'fuel-setup-member',
       canManage: true,
       revision: 0,
-      readings: [{ tankId: tank.id, beforeReading: '100', afterReading: '581' }],
+      tankReadings: [{ tankId: tank.id, beforeReading: '100', afterReading: '581' }],
     })
 
     const afterCreate = await graphql(memberToken, `query { fuelSetup { tanks { id currentReading lastReadingDate } } }`)
     expect(afterCreate.body.data.fuelSetup.tanks.find((item: { id: string }) => item.id === tank.id)).toMatchObject({ currentReading: '581', lastReadingDate: '2026-11-15' })
 
-    const delivery = created.body.data.createFuelDelivery
-    const otherMemberHistory = await graphql(otherMemberToken, `query ($input: FuelDeliveriesInput!) {
-      fuelDeliveries(input: $input) { items { id canManage } }
+    const delivery = created.body.data.createDelivery
+    const otherMemberHistory = await graphql(otherMemberToken, `query ($input: TankReadingRecordsInput!) {
+      tankReadingRecords(input: $input) { items { id canManage } }
     }`, { input: { offset: 0, limit: 100 } })
     expect(otherMemberHistory.body.errors).toBeUndefined()
-    expect(otherMemberHistory.body.data.fuelDeliveries.items.find((item: { id: string }) => item.id === delivery.id)).toMatchObject({ canManage: false })
+    expect(otherMemberHistory.body.data.tankReadingRecords.items.find((item: { id: string }) => item.id === delivery.id)).toMatchObject({ canManage: false })
 
     const forbiddenUpdate = await updateDelivery(otherMemberToken, {
-      deliveryId: delivery.id,
+      recordId: delivery.id,
       expectedRevision: delivery.revision,
-      deliveryDate: '2026-11-15',
+      readingDate: '2026-11-15',
       lines: [{ productId, quantity: '2000' }],
-      readings: [{ tankId: tank.id, beforeReading: '100', afterReading: '581' }],
+      tankReadings: [{ tankId: tank.id, beforeReading: '100', afterReading: '581' }],
       notes: 'Unauthorized edit',
     })
     expect(forbiddenUpdate.body.errors?.[0]?.extensions?.originalError).toMatchObject({ code: 'FORBIDDEN' })
@@ -237,19 +237,19 @@ describe('fuel setup pump readings', () => {
     expect(forbiddenDelete.body.errors?.[0]?.extensions?.originalError).toMatchObject({ code: 'FORBIDDEN' })
 
     const adminUpdate = await updateDelivery(adminToken, {
-      deliveryId: delivery.id,
+      recordId: delivery.id,
       expectedRevision: delivery.revision,
-      deliveryDate: '2026-11-15',
+      readingDate: '2026-11-15',
       lines: [{ productId, quantity: '2000' }],
-      readings: [{ tankId: tank.id, beforeReading: '100', afterReading: '581' }],
+      tankReadings: [{ tankId: tank.id, beforeReading: '100', afterReading: '581' }],
       notes: 'Admin reviewed',
     })
     expect(adminUpdate.body.errors).toBeUndefined()
-    expect(adminUpdate.body.data.updateFuelDelivery).toMatchObject({ revision: 1, updatedByName: 'fuel-setup-admin', canManage: true })
+    expect(adminUpdate.body.data.updateDelivery).toMatchObject({ revision: 1, updatedByName: 'fuel-setup-admin', canManage: true })
 
     const deleted = await deleteDelivery(memberToken, delivery.id, 1)
     expect(deleted.body.errors).toBeUndefined()
-    expect(deleted.body.data.deleteFuelDelivery.revision).toBe(2)
+    expect(deleted.body.data.deleteDelivery.revision).toBe(2)
 
     const afterDelete = await graphql(memberToken, `query { fuelSetup { tanks { id currentReading lastReadingDate } } }`)
     expect(afterDelete.body.data.fuelSetup.tanks.find((item: { id: string }) => item.id === tank.id)).toMatchObject({ currentReading: null, lastReadingDate: null })
@@ -286,14 +286,14 @@ describe('fuel setup pump readings', () => {
     const history = await tankReadingHistory(token, tank.id)
     expect(history).toHaveLength(2)
     expect(history[0]).toMatchObject({
-      eventType: 'manual_override',
+      kind: 'manual_override',
       createdByName: 'fuel-setup-admin',
       lines: [],
-      readings: [{ tankId: tank.id, beforeReading: '500.125', afterReading: '450' }],
+      tankReadings: [{ tankId: tank.id, beforeReading: '500.125', afterReading: '450' }],
     })
     expect(history[1]).toMatchObject({
-      eventType: 'manual_override',
-      readings: [{ tankId: tank.id, beforeReading: null, afterReading: '500.125' }],
+      kind: 'manual_override',
+      tankReadings: [{ tankId: tank.id, beforeReading: null, afterReading: '500.125' }],
     })
 
     const stale = await updateTank(token, {
@@ -352,31 +352,31 @@ describe('fuel setup pump readings', () => {
   }
 
   async function updateDelivery(token: string, input: Record<string, unknown>) {
-    return graphql(token, `mutation ($input: UpdateFuelDeliveryInput!) {
-      updateFuelDelivery(input: $input) { id revision updatedByName canManage }
+    return graphql(token, `mutation ($input: UpdateDeliveryInput!) {
+      updateDelivery(input: $input) { id revision updatedByName canManage }
     }`, { input })
   }
 
-  async function deleteDelivery(token: string, deliveryId: string, expectedRevision: number) {
-    return graphql(token, `mutation ($input: DeleteFuelDeliveryInput!) {
-      deleteFuelDelivery(input: $input) { id revision }
-    }`, { input: { deliveryId, expectedRevision } })
+  async function deleteDelivery(token: string, recordId: string, expectedRevision: number) {
+    return graphql(token, `mutation ($input: DeleteDeliveryInput!) {
+      deleteDelivery(input: $input) { id revision }
+    }`, { input: { recordId, expectedRevision } })
   }
 
   async function tankReadingHistory(token: string, tankId: string) {
-    const response = await graphql(token, `query ($input: FuelDeliveriesInput!) {
-      fuelDeliveries(input: $input) {
+    const response = await graphql(token, `query ($input: TankReadingRecordsInput!) {
+      tankReadingRecords(input: $input) {
         items {
-          eventType
+          kind
           createdByName
           lines { productId }
-          readings { tankId beforeReading afterReading }
+          tankReadings { tankId beforeReading afterReading }
         }
       }
     }`, { input: { offset: 0, limit: 100 } })
     expect(response.body.errors).toBeUndefined()
-    return response.body.data.fuelDeliveries.items.filter((item: { readings: Array<{ tankId: string }> }) =>
-      item.readings.some((reading) => reading.tankId === tankId),
+    return response.body.data.tankReadingRecords.items.filter((item: { tankReadings: Array<{ tankId: string }> }) =>
+      item.tankReadings.some((reading) => reading.tankId === tankId),
     )
   }
 })

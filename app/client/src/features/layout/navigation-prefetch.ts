@@ -9,7 +9,7 @@ import {
   timesheetsQueryOptions,
 } from '../attendance/attendance.queries'
 import { userTimesheetHref, type TimesheetDateRange } from '../attendance/attendance-route'
-import { fuelDeliveriesInput, fuelDeliveriesQueryOptions } from '../tanks/tanks.queries'
+import { tankReadingRecordsInput, tankReadingRecordsQueryOptions } from '../tanks/tanks.queries'
 import { inventoryProductsInput, inventoryProductsQueryOptions } from '../inventory/inventory.queries'
 import { currentReportMonth } from '../reports/report-date-range'
 import {
@@ -89,7 +89,7 @@ export function usePrimaryRoutePrefetch(access: TenantAccess | undefined, userId
     }
 
     void queryClient.prefetchQuery(fuelSetupQueryOptions(tenant.id))
-    void queryClient.prefetchQuery(fuelDeliveriesQueryOptions(tenant.id, fuelDeliveriesInput()))
+    void queryClient.prefetchQuery(tankReadingRecordsQueryOptions(tenant.id, tankReadingRecordsInput()))
   }, [access, queryClient, router, userId])
 }
 

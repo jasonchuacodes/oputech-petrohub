@@ -106,7 +106,7 @@ export function TanksPage() {
                 timezone={access.tenant.timezone}
                 products={setup.data.products}
                 tanks={setup.data.tanks}
-                filter="reading"
+                filter="dipped"
               />
             </section>
           ) : (

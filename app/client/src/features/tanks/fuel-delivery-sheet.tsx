@@ -10,14 +10,14 @@ import { Sheet } from '~/components/ui/sheet';
 import { Spinner } from '~/components/ui/spinner';
 import { Textarea } from '~/components/ui/textarea';
 import type {
-  FuelDeliveryFieldsFragment,
   FuelProductFieldsFragment,
   FuelTankFieldsFragment,
+  TankReadingRecordFieldsFragment,
 } from '~/generated/graphql';
 import { FuelProductIcon } from '../fuel-products/fuel-product-icon';
 import {
-  useCreateFuelDeliveryMutation,
-  useUpdateFuelDeliveryMutation,
+  useCreateDeliveryMutation,
+  useUpdateDeliveryMutation,
 } from './tanks.queries';
 
 const decimalPattern = /^(?:0|[1-9]\d*)(?:\.\d{1,3})?$/;
@@ -35,15 +35,15 @@ export function FuelDeliverySheet({
   timezone: string;
   products: FuelProductFieldsFragment[];
   tanks: FuelTankFieldsFragment[];
-  delivery?: FuelDeliveryFieldsFragment;
+  delivery?: TankReadingRecordFieldsFragment;
   onClose: () => void;
 }) {
-  const createDelivery = useCreateFuelDeliveryMutation(tenantId);
-  const updateDelivery = useUpdateFuelDeliveryMutation(tenantId);
+  const createDelivery = useCreateDeliveryMutation(tenantId);
+  const updateDelivery = useUpdateDeliveryMutation(tenantId);
   const idempotencyKey = useRef<string | undefined>(undefined);
   const activeProducts = products.filter((product) => product.status === 'active');
   const activeTanks = tanks.filter((tank) => tank.status === 'active');
-  const [deliveryDate, setDeliveryDate] = useState(delivery?.deliveryDate ?? today());
+  const [readingDate, setReadingDate] = useState(delivery?.readingDate ?? today());
   const [quantities, setQuantities] = useState<Record<string, string>>(() =>
     Object.fromEntries(delivery?.lines.map((line) => [line.productId, line.quantity]) ?? []),
   );
@@ -51,7 +51,7 @@ export function FuelDeliverySheet({
     Record<string, { beforeReading: string; afterReading: string }>
   >(() =>
     Object.fromEntries(
-      delivery?.readings.map((reading) => [
+      delivery?.tankReadings.map((reading) => [
         reading.tankId,
         { beforeReading: reading.beforeReading ?? '', afterReading: reading.afterReading },
       ]) ?? [],
@@ -76,7 +76,7 @@ export function FuelDeliverySheet({
     : Object.keys(quantities);
   const displayedProducts = delivery ? editProducts : activeProducts;
   const displayedReadings = delivery
-    ? delivery.readings.map((reading) => ({
+    ? delivery.tankReadings.map((reading) => ({
         tankId: reading.tankId,
         tankLabel: reading.tankLabel,
         productId: reading.productId,
@@ -148,9 +148,9 @@ export function FuelDeliverySheet({
 
     try {
       const values = {
-        deliveryDate,
+        readingDate,
         lines: lineEntries.map(([productId, quantity]) => ({ productId, quantity })),
-        readings: readingEntries.map((reading) => ({
+        tankReadings: readingEntries.map((reading) => ({
           tankId: reading.tankId,
           beforeReading: reading.beforeReading!,
           afterReading: reading.afterReading!,
@@ -160,7 +160,7 @@ export function FuelDeliverySheet({
       if (delivery) {
         await updateDelivery.mutateAsync({
           ...values,
-          deliveryId: delivery.id,
+          recordId: delivery.id,
           expectedRevision: delivery.revision,
         });
         toast.success('Fuel delivery updated');
@@ -195,10 +195,10 @@ export function FuelDeliverySheet({
           <label className="flex flex-col gap-1.5">
             <span className="font-sans text-sm font-semibold uppercase tracking-[0.14em] text-text-heading">Reading date</span>
             <DatePicker
-              value={deliveryDate}
+              value={readingDate}
               timezone={timezone}
               disabled={pending}
-              onChange={setDeliveryDate}
+              onChange={setReadingDate}
             />
           </label>
 

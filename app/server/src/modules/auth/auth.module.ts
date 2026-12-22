@@ -14,7 +14,7 @@ import { ReportsModule } from '../reports/reports.module'
 import { ReportsResolver } from '../reports/reports.resolver'
 import { FuelSetupModule } from '../fuel-setup/fuel-setup.module'
 import { FuelProductResolver, FuelSetupResolver } from '../fuel-setup/fuel-setup.resolver'
-import { FuelDeliveryResolver } from '../fuel-setup/fuel-delivery.resolver'
+import { TankReadingRecordResolver } from '../fuel-setup/tank-reading-record.resolver'
 import { InventoryModule } from '../inventory/inventory.module'
 import { InventoryResolver } from '../inventory/inventory.resolver'
 import { AttendanceModule } from '../attendance/attendance.module'
@@ -42,7 +42,7 @@ import { AttendanceResolver } from '../attendance/attendance.resolver'
     ReportsResolver,
     FuelSetupResolver,
     FuelProductResolver,
-    FuelDeliveryResolver,
+    TankReadingRecordResolver,
     InventoryResolver,
     AttendanceResolver,
   ],

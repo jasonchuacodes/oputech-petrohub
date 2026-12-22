@@ -10,13 +10,13 @@ import { Sheet } from '~/components/ui/sheet';
 import { Spinner } from '~/components/ui/spinner';
 import { Textarea } from '~/components/ui/textarea';
 import type {
-  FuelDeliveryFieldsFragment,
   FuelProductFieldsFragment,
   FuelTankFieldsFragment,
+  TankReadingRecordFieldsFragment,
 } from '~/generated/graphql';
 import { FuelProductIcon } from '../fuel-products/fuel-product-icon';
 import {
-  useCreateTankReadingsMutation,
+  useCreateTankReadingMutation,
   useUpdateTankReadingMutation,
 } from './tanks.queries';
 
@@ -34,25 +34,25 @@ export function TankReadingSheet({
   timezone: string;
   products: FuelProductFieldsFragment[];
   tanks: FuelTankFieldsFragment[];
-  reading?: FuelDeliveryFieldsFragment;
+  reading?: TankReadingRecordFieldsFragment;
   onClose: () => void;
 }) {
-  const createReadings = useCreateTankReadingsMutation(tenantId);
+  const createReading = useCreateTankReadingMutation(tenantId);
   const updateReading = useUpdateTankReadingMutation(tenantId);
   const idempotencyKey = useRef<string | undefined>(undefined);
   const activeTanks = tanks.filter((tank) => tank.status === 'active');
-  const [readingDate, setReadingDate] = useState(reading?.deliveryDate ?? today());
+  const [readingDate, setReadingDate] = useState(reading?.readingDate ?? today());
   const [entries, setEntries] = useState<Record<string, string>>(() =>
     Object.fromEntries(
-      reading?.readings.map((item) => [item.tankId, item.afterReading]) ?? [],
+      reading?.tankReadings.map((item) => [item.tankId, item.afterReading]) ?? [],
     ),
   );
   const [notes, setNotes] = useState(reading?.notes ?? '');
   const [error, setError] = useState<string>();
-  const pending = createReadings.isPending || updateReading.isPending;
+  const pending = createReading.isPending || updateReading.isPending;
 
   const displayedTanks = reading
-    ? reading.readings.map((item) => ({
+    ? reading.tankReadings.map((item) => ({
         tankId: item.tankId,
         tankLabel: item.tankLabel,
         productId: item.productId,
@@ -76,7 +76,7 @@ export function TankReadingSheet({
     event.preventDefault();
     setError(undefined);
     if (reading) {
-      const filled = reading.readings.map((item) => [item.tankId, entries[item.tankId] ?? ''] as const);
+      const filled = reading.tankReadings.map((item) => [item.tankId, entries[item.tankId] ?? ''] as const);
       if (filled.some(([, value]) => value.trim().length === 0)) {
         return setError('Enter a reading for every tank.');
       }
@@ -85,10 +85,10 @@ export function TankReadingSheet({
       }
       try {
         await updateReading.mutateAsync({
-          readingId: reading.id,
+          recordId: reading.id,
           expectedRevision: reading.revision,
           readingDate,
-          entries: filled.map(([tankId, value]) => ({ tankId, reading: value })),
+          tankReadings: filled.map(([tankId, value]) => ({ tankId, reading: value })),
           notes: notes.trim() || null,
         });
         toast.success(filled.length === 1 ? 'Tank reading updated' : 'Tank readings updated');
@@ -105,9 +105,9 @@ export function TankReadingSheet({
     }
     idempotencyKey.current ??= `tank-reading:${globalThis.crypto.randomUUID()}`;
     try {
-      await createReadings.mutateAsync({
+      await createReading.mutateAsync({
         readingDate,
-        entries: filled.map(([tankId, value]) => ({ tankId, reading: value })),
+        tankReadings: filled.map(([tankId, value]) => ({ tankId, reading: value })),
         notes: notes.trim() || null,
         idempotencyKey: idempotencyKey.current,
       });

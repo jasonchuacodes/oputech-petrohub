@@ -19,7 +19,7 @@ const collectionFlags = {
   '--fuel-price-states': 'fuelPriceStates',
   '--pump-meters': 'pumpMeters',
   '--fuel-tanks': 'fuelTanks',
-  '--fuel-deliveries': 'fuelDeliveries',
+  '--tank-reading-records': 'tankReadingRecords',
   '--inventory-products': 'inventoryProducts',
   '--stock-movements': 'stockMovements',
   '--attendance-sessions': 'attendanceSessions',
@@ -164,7 +164,7 @@ async function clearTenants(
     'fuelPriceStates',
     'pumpMeters',
     'fuelTanks',
-    'fuelDeliveries',
+    'tankReadingRecords',
     'inventoryProducts',
     'stockMovements',
     'memberActivities',
@@ -199,7 +199,7 @@ function parseCollectionFlags(args: string[]): Set<CollectionName> {
 }
 
 function deletionOrder(selected: Set<CollectionName>): CollectionName[] {
-  return (['stockMovements', 'disposalBatches', 'meterHeads', 'reports', 'inventoryProducts', 'fuelDeliveries', 'fuelTanks', 'fuelPriceChanges', 'fuelPriceStates', 'fuelProducts', 'pumpMeters', 'attendanceSessions', 'timesheetDays', 'memberActivities', 'sessions', 'tenants', 'users'] as const).filter((name) =>
+  return (['stockMovements', 'disposalBatches', 'meterHeads', 'reports', 'inventoryProducts', 'tankReadingRecords', 'fuelTanks', 'fuelPriceChanges', 'fuelPriceStates', 'fuelProducts', 'pumpMeters', 'attendanceSessions', 'timesheetDays', 'memberActivities', 'sessions', 'tenants', 'users'] as const).filter((name) =>
     selected.has(name),
   )
 }
@@ -208,7 +208,7 @@ function displayOrder(
   selected: Set<CollectionName>,
   results: Map<CollectionName, number>,
 ): CollectionName[] {
-  return (['users', 'tenants', 'reports', 'disposalBatches', 'meterHeads', 'inventoryProducts', 'stockMovements', 'fuelProducts', 'fuelPriceChanges', 'fuelPriceStates', 'pumpMeters', 'fuelTanks', 'fuelDeliveries', 'attendanceSessions', 'timesheetDays', 'sessions', 'memberActivities'] as const).filter(
+  return (['users', 'tenants', 'reports', 'disposalBatches', 'meterHeads', 'inventoryProducts', 'stockMovements', 'fuelProducts', 'fuelPriceChanges', 'fuelPriceStates', 'pumpMeters', 'fuelTanks', 'tankReadingRecords', 'attendanceSessions', 'timesheetDays', 'sessions', 'memberActivities'] as const).filter(
     (name) => selected.has(name) || results.has(name),
   )
 }

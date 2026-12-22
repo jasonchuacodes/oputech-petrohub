@@ -51,7 +51,7 @@ export type TenantDeletionResult = {
   fuelProducts: number
   pumpMeters: number
   fuelTanks: number
-  fuelDeliveries: number
+  tankReadingRecords: number
   inventoryProducts: number
   stockMovements: number
   attendanceSessions: number
@@ -460,7 +460,7 @@ export class TenantService {
         nextResult.fuelProducts = setupDeletion.products
         nextResult.pumpMeters = setupDeletion.meters
         nextResult.fuelTanks = setupDeletion.tanks
-        nextResult.fuelDeliveries = setupDeletion.deliveries
+        nextResult.tankReadingRecords = setupDeletion.tankReadingRecords
         nextResult.inventoryProducts = inventoryDeletion.products
         nextResult.stockMovements = inventoryDeletion.movements
         nextResult.attendanceSessions = attendanceDeletion.sessions
@@ -537,7 +537,7 @@ function emptyDeletionResult(): TenantDeletionResult {
     fuelProducts: 0,
     pumpMeters: 0,
     fuelTanks: 0,
-    fuelDeliveries: 0,
+    tankReadingRecords: 0,
     inventoryProducts: 0,
     stockMovements: 0,
     attendanceSessions: 0,

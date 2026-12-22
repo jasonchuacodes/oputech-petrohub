@@ -6,8 +6,8 @@ import { FuelProduct, FuelProductSchema } from './schemas/fuel-product.schema'
 import { FuelPriceChange, FuelPriceChangeSchema, FuelPriceState, FuelPriceStateSchema } from './schemas/fuel-price-change.schema'
 import { PumpMeter, PumpMeterSchema } from './schemas/pump-meter.schema'
 import { FuelTank, FuelTankSchema } from './schemas/fuel-tank.schema'
-import { FuelDelivery, FuelDeliverySchema } from './schemas/fuel-delivery.schema'
-import { FuelDeliveryService } from './fuel-delivery.service'
+import { TankReadingRecord, TankReadingRecordSchema } from './schemas/tank-reading-record.schema'
+import { TankReadingRecordService } from './tank-reading-record.service'
 
 @Module({
   imports: [MongooseModule.forFeature([
@@ -16,10 +16,10 @@ import { FuelDeliveryService } from './fuel-delivery.service'
     { name: FuelPriceState.name, schema: FuelPriceStateSchema },
     { name: PumpMeter.name, schema: PumpMeterSchema },
     { name: FuelTank.name, schema: FuelTankSchema },
-    { name: FuelDelivery.name, schema: FuelDeliverySchema },
+    { name: TankReadingRecord.name, schema: TankReadingRecordSchema },
     { name: MeterHead.name, schema: MeterHeadSchema },
   ])],
-  providers: [FuelSetupService, FuelDeliveryService],
-  exports: [FuelSetupService, FuelDeliveryService],
+  providers: [FuelSetupService, TankReadingRecordService],
+  exports: [FuelSetupService, TankReadingRecordService],
 })
 export class FuelSetupModule {}

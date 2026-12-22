@@ -1,92 +1,92 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  CreateFuelDeliveryDocument,
-  CreateTankReadingsDocument,
-  DeleteFuelDeliveryDocument,
+  CreateDeliveryDocument,
+  CreateTankReadingDocument,
+  DeleteDeliveryDocument,
   DeleteTankReadingDocument,
-  FuelDeliveriesDocument,
-  UpdateFuelDeliveryDocument,
+  TankReadingRecordsDocument,
+  UpdateDeliveryDocument,
   UpdateTankReadingDocument,
-  type CreateFuelDeliveryInput,
-  type CreateTankReadingsInput,
-  type DeleteFuelDeliveryInput,
+  type CreateDeliveryInput,
+  type CreateTankReadingInput,
+  type DeleteDeliveryInput,
   type DeleteTankReadingInput,
-  type FuelDeliveriesInput,
-  type UpdateFuelDeliveryInput,
+  type TankReadingRecordsInput,
+  type UpdateDeliveryInput,
   type UpdateTankReadingInput,
 } from '~/generated/graphql'
 import { graphqlClient } from '~/lib/graphql'
 
-export const fuelDeliveryKeys = {
-  all: (tenantId: string) => ['fuel-deliveries', tenantId] as const,
-  list: (tenantId: string, input: FuelDeliveriesInput) => ['fuel-deliveries', tenantId, input] as const,
+export const tankReadingRecordKeys = {
+  all: (tenantId: string) => ['tank-reading-records', tenantId] as const,
+  list: (tenantId: string, input: TankReadingRecordsInput) => ['tank-reading-records', tenantId, input] as const,
 }
 
-export const fuelDeliveryPageSize = 20
+export const tankReadingRecordPageSize = 20
 
-export function fuelDeliveriesInput(
+export function tankReadingRecordsInput(
   offset = 0,
-  eventType?: FuelDeliveriesInput['eventType'],
-): FuelDeliveriesInput {
-  return { offset, limit: fuelDeliveryPageSize, eventType }
+  kind?: TankReadingRecordsInput['kind'],
+): TankReadingRecordsInput {
+  return { offset, limit: tankReadingRecordPageSize, kind }
 }
 
-export function fuelDeliveriesQueryOptions(tenantId: string, input: FuelDeliveriesInput) {
+export function tankReadingRecordsQueryOptions(tenantId: string, input: TankReadingRecordsInput) {
   return queryOptions({
-    queryKey: fuelDeliveryKeys.list(tenantId, input),
-    queryFn: async () => (await graphqlClient.request(FuelDeliveriesDocument, { input }, { tenantId })).fuelDeliveries,
+    queryKey: tankReadingRecordKeys.list(tenantId, input),
+    queryFn: async () => (await graphqlClient.request(TankReadingRecordsDocument, { input }, { tenantId })).tankReadingRecords,
   })
 }
 
-export function useFuelDeliveriesQuery(tenantId: string, input: FuelDeliveriesInput) {
-  return useQuery(fuelDeliveriesQueryOptions(tenantId, input))
+export function useTankReadingRecordsQuery(tenantId: string, input: TankReadingRecordsInput) {
+  return useQuery(tankReadingRecordsQueryOptions(tenantId, input))
 }
 
-function useFuelDeliveryMutation<T>(tenantId: string, mutationFn: (input: T) => Promise<unknown>) {
+function useTankReadingRecordMutation<T>(tenantId: string, mutationFn: (input: T) => Promise<unknown>) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn,
     onSuccess: async () => {
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: fuelDeliveryKeys.all(tenantId) }),
+        queryClient.invalidateQueries({ queryKey: tankReadingRecordKeys.all(tenantId) }),
         queryClient.invalidateQueries({ queryKey: ['fuel-setup', tenantId] }),
       ])
     },
   })
 }
 
-export function useCreateFuelDeliveryMutation(tenantId: string) {
-  return useFuelDeliveryMutation(tenantId, async (input: CreateFuelDeliveryInput) =>
-    (await graphqlClient.request(CreateFuelDeliveryDocument, { input }, { tenantId })).createFuelDelivery,
+export function useCreateDeliveryMutation(tenantId: string) {
+  return useTankReadingRecordMutation(tenantId, async (input: CreateDeliveryInput) =>
+    (await graphqlClient.request(CreateDeliveryDocument, { input }, { tenantId })).createDelivery,
   )
 }
 
-export function useUpdateFuelDeliveryMutation(tenantId: string) {
-  return useFuelDeliveryMutation(tenantId, async (input: UpdateFuelDeliveryInput) =>
-    (await graphqlClient.request(UpdateFuelDeliveryDocument, { input }, { tenantId })).updateFuelDelivery,
+export function useUpdateDeliveryMutation(tenantId: string) {
+  return useTankReadingRecordMutation(tenantId, async (input: UpdateDeliveryInput) =>
+    (await graphqlClient.request(UpdateDeliveryDocument, { input }, { tenantId })).updateDelivery,
   )
 }
 
-export function useDeleteFuelDeliveryMutation(tenantId: string) {
-  return useFuelDeliveryMutation(tenantId, async (input: DeleteFuelDeliveryInput) =>
-    (await graphqlClient.request(DeleteFuelDeliveryDocument, { input }, { tenantId })).deleteFuelDelivery,
+export function useDeleteDeliveryMutation(tenantId: string) {
+  return useTankReadingRecordMutation(tenantId, async (input: DeleteDeliveryInput) =>
+    (await graphqlClient.request(DeleteDeliveryDocument, { input }, { tenantId })).deleteDelivery,
   )
 }
 
-export function useCreateTankReadingsMutation(tenantId: string) {
-  return useFuelDeliveryMutation(tenantId, async (input: CreateTankReadingsInput) =>
-    (await graphqlClient.request(CreateTankReadingsDocument, { input }, { tenantId })).createTankReadings,
+export function useCreateTankReadingMutation(tenantId: string) {
+  return useTankReadingRecordMutation(tenantId, async (input: CreateTankReadingInput) =>
+    (await graphqlClient.request(CreateTankReadingDocument, { input }, { tenantId })).createTankReading,
   )
 }
 
 export function useUpdateTankReadingMutation(tenantId: string) {
-  return useFuelDeliveryMutation(tenantId, async (input: UpdateTankReadingInput) =>
+  return useTankReadingRecordMutation(tenantId, async (input: UpdateTankReadingInput) =>
     (await graphqlClient.request(UpdateTankReadingDocument, { input }, { tenantId })).updateTankReading,
   )
 }
 
 export function useDeleteTankReadingMutation(tenantId: string) {
-  return useFuelDeliveryMutation(tenantId, async (input: DeleteTankReadingInput) =>
+  return useTankReadingRecordMutation(tenantId, async (input: DeleteTankReadingInput) =>
     (await graphqlClient.request(DeleteTankReadingDocument, { input }, { tenantId })).deleteTankReading,
   )
 }

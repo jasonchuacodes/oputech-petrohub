@@ -1,10 +1,10 @@
-fragment FuelDeliveryFields on FuelDelivery {
+fragment TankReadingRecordFields on TankReadingRecord {
   id
-  eventType
+  kind
   canManage
-  deliveryDate
+  readingDate
   lines { productId productName quantity }
-  readings { tankId tankLabel productId productName beforeReading afterReading }
+  tankReadings { tankId tankLabel productId productName beforeReading afterReading }
   notes
   createdByName
   updatedByName
@@ -13,33 +13,33 @@ fragment FuelDeliveryFields on FuelDelivery {
   revision
 }
 
-query FuelDeliveries($input: FuelDeliveriesInput!) {
-  fuelDeliveries(input: $input) {
-    items { ...FuelDeliveryFields }
+query TankReadingRecords($input: TankReadingRecordsInput!) {
+  tankReadingRecords(input: $input) {
+    items { ...TankReadingRecordFields }
     totalCount
   }
 }
 
-mutation CreateFuelDelivery($input: CreateFuelDeliveryInput!) {
-  createFuelDelivery(input: $input) { ...FuelDeliveryFields }
+mutation CreateDelivery($input: CreateDeliveryInput!) {
+  createDelivery(input: $input) { ...TankReadingRecordFields }
 }
 
-mutation UpdateFuelDelivery($input: UpdateFuelDeliveryInput!) {
-  updateFuelDelivery(input: $input) { ...FuelDeliveryFields }
+mutation UpdateDelivery($input: UpdateDeliveryInput!) {
+  updateDelivery(input: $input) { ...TankReadingRecordFields }
 }
 
-mutation DeleteFuelDelivery($input: DeleteFuelDeliveryInput!) {
-  deleteFuelDelivery(input: $input) { ...FuelDeliveryFields }
+mutation DeleteDelivery($input: DeleteDeliveryInput!) {
+  deleteDelivery(input: $input) { ...TankReadingRecordFields }
 }
 
-mutation CreateTankReadings($input: CreateTankReadingsInput!) {
-  createTankReadings(input: $input) { ...FuelDeliveryFields }
+mutation CreateTankReading($input: CreateTankReadingInput!) {
+  createTankReading(input: $input) { ...TankReadingRecordFields }
 }
 
 mutation UpdateTankReading($input: UpdateTankReadingInput!) {
-  updateTankReading(input: $input) { ...FuelDeliveryFields }
+  updateTankReading(input: $input) { ...TankReadingRecordFields }
 }
 
 mutation DeleteTankReading($input: DeleteTankReadingInput!) {
-  deleteTankReading(input: $input) { ...FuelDeliveryFields }
+  deleteTankReading(input: $input) { ...TankReadingRecordFields }
 }

@@ -1,14 +1,14 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose'
 import { HydratedDocument, Schema as MongooseSchema, Types } from 'mongoose'
 
-export enum FuelDeliveryEventType {
+export enum TankReadingKind {
   DELIVERY = 'delivery',
-  READING = 'reading',
+  DIPPED = 'dipped',
   MANUAL_OVERRIDE = 'manual_override',
 }
 
 @Schema({ _id: false })
-export class FuelDeliveryLine {
+export class DeliveryLine {
   @Prop({ required: true, type: Types.ObjectId })
   productId!: Types.ObjectId
 
@@ -19,10 +19,10 @@ export class FuelDeliveryLine {
   quantity!: Types.Decimal128
 }
 
-const FuelDeliveryLineSchema = SchemaFactory.createForClass(FuelDeliveryLine)
+const DeliveryLineSchema = SchemaFactory.createForClass(DeliveryLine)
 
 @Schema({ _id: false })
-export class FuelTankReading {
+export class TankReading {
   @Prop({ required: true, type: Types.ObjectId })
   tankId!: Types.ObjectId
 
@@ -42,24 +42,24 @@ export class FuelTankReading {
   afterReading!: Types.Decimal128
 }
 
-const FuelTankReadingSchema = SchemaFactory.createForClass(FuelTankReading)
+const TankReadingSchema = SchemaFactory.createForClass(TankReading)
 
-@Schema({ collection: 'fuelDeliveries', timestamps: true, versionKey: 'revision' })
-export class FuelDelivery {
+@Schema({ collection: 'tankReadingRecords', timestamps: true, versionKey: 'revision' })
+export class TankReadingRecord {
   @Prop({ required: true, type: Types.ObjectId, index: true })
   tenantId!: Types.ObjectId
 
   @Prop({ required: true, trim: true, type: String })
-  deliveryDate!: string
+  readingDate!: string
 
-  @Prop({ required: true, enum: FuelDeliveryEventType, default: FuelDeliveryEventType.DELIVERY, type: String })
-  eventType!: FuelDeliveryEventType
+  @Prop({ required: true, enum: TankReadingKind, default: TankReadingKind.DELIVERY, type: String })
+  kind!: TankReadingKind
 
-  @Prop({ required: true, type: [FuelDeliveryLineSchema] })
-  lines!: FuelDeliveryLine[]
+  @Prop({ required: true, type: [DeliveryLineSchema] })
+  lines!: DeliveryLine[]
 
-  @Prop({ required: true, type: [FuelTankReadingSchema] })
-  readings!: FuelTankReading[]
+  @Prop({ required: true, type: [TankReadingSchema] })
+  tankReadings!: TankReading[]
 
   @Prop({ trim: true, type: String })
   notes?: string
@@ -93,8 +93,8 @@ export class FuelDelivery {
   updatedAt!: Date
 }
 
-export type FuelDeliveryDocument = HydratedDocument<FuelDelivery>
-export const FuelDeliverySchema = SchemaFactory.createForClass(FuelDelivery)
-FuelDeliverySchema.index({ tenantId: 1, deliveryDate: -1, createdAt: -1, _id: -1 })
-FuelDeliverySchema.index({ tenantId: 1, idempotencyKey: 1 }, { unique: true })
-FuelDeliverySchema.index({ tenantId: 1, 'readings.tankId': 1, createdAt: -1, _id: -1 })
+export type TankReadingRecordDocument = HydratedDocument<TankReadingRecord>
+export const TankReadingRecordSchema = SchemaFactory.createForClass(TankReadingRecord)
+TankReadingRecordSchema.index({ tenantId: 1, readingDate: -1, createdAt: -1, _id: -1 })
+TankReadingRecordSchema.index({ tenantId: 1, idempotencyKey: 1 }, { unique: true })
+TankReadingRecordSchema.index({ tenantId: 1, 'tankReadings.tankId': 1, createdAt: -1, _id: -1 })

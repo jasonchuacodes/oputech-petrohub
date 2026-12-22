@@ -21,7 +21,7 @@ import { DEFAULT_FUEL_PRODUCT_COLOR, FuelProduct, FuelSetupStatus } from './sche
 import { FuelPriceChange, FuelPriceState } from './schemas/fuel-price-change.schema'
 import { PumpMeter } from './schemas/pump-meter.schema'
 import { FuelTank } from './schemas/fuel-tank.schema'
-import { FuelDelivery, FuelDeliveryEventType } from './schemas/fuel-delivery.schema'
+import { TankReadingKind, TankReadingRecord } from './schemas/tank-reading-record.schema'
 
 export type FuelProductRecord = FuelProduct & { _id: Types.ObjectId }
 export type PumpMeterRecord = PumpMeter & { _id: Types.ObjectId }
@@ -33,7 +33,7 @@ export type FuelPriceChangeRecord = FuelPriceChange & { _id: Types.ObjectId }
 export type FuelProductWithPrice = FuelProductRecord & { nextPriceChange?: FuelPriceChangeRecord }
 export type ActiveFuelProductRecord = Pick<FuelProductRecord, '_id' | 'name' | 'color'>
 type MeterHeadRecord = MeterHead & { _id: Types.ObjectId }
-type FuelDeliveryRecord = FuelDelivery & { _id: Types.ObjectId }
+type TankReadingRecordEntity = TankReadingRecord & { _id: Types.ObjectId }
 
 @Injectable()
 export class FuelSetupService {
@@ -43,7 +43,7 @@ export class FuelSetupService {
     @InjectModel(FuelPriceState.name) private readonly priceStates: Model<FuelPriceState>,
     @InjectModel(PumpMeter.name) private readonly meters: Model<PumpMeter>,
     @InjectModel(FuelTank.name) private readonly tanks: Model<FuelTank>,
-    @InjectModel(FuelDelivery.name) private readonly deliveries: Model<FuelDelivery>,
+    @InjectModel(TankReadingRecord.name) private readonly tankReadingRecords: Model<TankReadingRecord>,
     @InjectModel(MeterHead.name) private readonly heads: Model<MeterHead>,
     @InjectConnection() private readonly connection: Connection,
   ) {}
@@ -54,11 +54,11 @@ export class FuelSetupService {
       this.meters.find({ tenantId }).sort({ status: 1, label: 1 }).lean<PumpMeterRecord[]>().exec(),
       this.tanks.find({ tenantId }).sort({ status: 1, label: 1 }).lean<FuelTankRecord[]>().exec(),
       this.heads.find({ tenantId }).lean<MeterHeadRecord[]>().exec(),
-      this.deliveries.aggregate<{ _id: Types.ObjectId; reading: Types.Decimal128; deliveryDate: string }>([
+      this.tankReadingRecords.aggregate<{ _id: Types.ObjectId; reading: Types.Decimal128; readingDate: string }>([
         { $match: { tenantId, deletedAt: { $exists: false } } },
-        { $unwind: '$readings' },
+        { $unwind: '$tankReadings' },
         { $sort: { createdAt: -1, _id: -1 } },
-        { $group: { _id: '$readings.tankId', reading: { $first: '$readings.afterReading' }, deliveryDate: { $first: '$deliveryDate' } } },
+        { $group: { _id: '$tankReadings.tankId', reading: { $first: '$tankReadings.afterReading' }, readingDate: { $first: '$readingDate' } } },
       ]).exec(),
     ])
     const now = new Date()
@@ -82,7 +82,7 @@ export class FuelSetupService {
       tanks: tanks.map<FuelTankWithCurrentReading>((tank) => ({
         ...tank,
         currentReading: readingsByTank.get(tank._id.toHexString())?.reading,
-        lastReadingDate: readingsByTank.get(tank._id.toHexString())?.deliveryDate,
+        lastReadingDate: readingsByTank.get(tank._id.toHexString())?.readingDate,
       })),
     }
   }
@@ -379,12 +379,12 @@ export class FuelSetupService {
         if (readingChanged) {
           const product = await this.products.findOne({ _id: tank.productId, tenantId }).session(session).lean<FuelProductRecord>().exec()
           if (!product) throw new NotFoundException('Fuel product not found.')
-          await this.deliveries.create([{
+          await this.tankReadingRecords.create([{
             tenantId,
-            deliveryDate: overrideDate,
-            eventType: FuelDeliveryEventType.MANUAL_OVERRIDE,
+            readingDate: overrideDate,
+            kind: TankReadingKind.MANUAL_OVERRIDE,
             lines: [],
-            readings: [{
+            tankReadings: [{
               tankId: tank._id,
               tankLabel: updated.label,
               productId: product._id,
@@ -400,7 +400,7 @@ export class FuelSetupService {
         result = {
           ...updated,
           currentReading: nextReading === null ? currentReading : decimal128(nextReading),
-          lastReadingDate: readingChanged ? overrideDate : latest?.deliveryDate,
+          lastReadingDate: readingChanged ? overrideDate : latest?.readingDate,
         }
       })
     } finally {
@@ -518,11 +518,11 @@ export class FuelSetupService {
   }
 
   async deleteForTenant(tenantId: Types.ObjectId, session: ClientSession) {
-    const [products, meters, tanks, deliveries, priceChanges, priceStates] = await Promise.all([
+    const [products, meters, tanks, tankReadingRecords, priceChanges, priceStates] = await Promise.all([
       this.products.deleteMany({ tenantId }, { session }),
       this.meters.deleteMany({ tenantId }, { session }),
       this.tanks.deleteMany({ tenantId }, { session }),
-      this.deliveries.deleteMany({ tenantId }, { session }),
+      this.tankReadingRecords.deleteMany({ tenantId }, { session }),
       this.priceChanges.deleteMany({ tenantId }, { session }),
       this.priceStates.deleteMany({ tenantId }, { session }),
     ])
@@ -530,21 +530,21 @@ export class FuelSetupService {
       products: products.deletedCount,
       meters: meters.deletedCount,
       tanks: tanks.deletedCount,
-      deliveries: deliveries.deletedCount,
+      tankReadingRecords: tankReadingRecords.deletedCount,
       priceChanges: priceChanges.deletedCount,
       priceStates: priceStates.deletedCount,
     }
   }
 
   private async latestTankReading(tenantId: Types.ObjectId, tankId: Types.ObjectId, session?: ClientSession) {
-    const query = this.deliveries
-      .findOne({ tenantId, deletedAt: { $exists: false }, 'readings.tankId': tankId })
+    const query = this.tankReadingRecords
+      .findOne({ tenantId, deletedAt: { $exists: false }, 'tankReadings.tankId': tankId })
       .sort({ createdAt: -1, _id: -1 })
     if (session) query.session(session)
-    const event = await query.lean<FuelDeliveryRecord>().exec()
-    const reading = event?.readings.find((item) => item.tankId.equals(tankId))
+    const event = await query.lean<TankReadingRecordEntity>().exec()
+    const reading = event?.tankReadings.find((item) => item.tankId.equals(tankId))
     return event && reading
-      ? { reading: reading.afterReading, deliveryDate: event.deliveryDate }
+      ? { reading: reading.afterReading, readingDate: event.readingDate }
       : undefined
   }
 

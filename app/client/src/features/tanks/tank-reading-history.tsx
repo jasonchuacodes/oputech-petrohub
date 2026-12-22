@@ -7,18 +7,18 @@ import { Button } from '~/components/ui/button'
 import { ConfirmationDialog } from '~/components/ui/confirmation-dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '~/components/ui/dropdown-menu'
 import { Spinner } from '~/components/ui/spinner'
-import type { FuelDeliveryFieldsFragment, FuelProductFieldsFragment, FuelTankFieldsFragment } from '~/generated/graphql'
+import type { FuelProductFieldsFragment, FuelTankFieldsFragment, TankReadingRecordFieldsFragment } from '~/generated/graphql'
 import {
-  fuelDeliveriesInput,
-  fuelDeliveryPageSize,
-  useDeleteFuelDeliveryMutation,
+  tankReadingRecordPageSize,
+  tankReadingRecordsInput,
+  useDeleteDeliveryMutation,
   useDeleteTankReadingMutation,
-  useFuelDeliveriesQuery,
+  useTankReadingRecordsQuery,
 } from './tanks.queries'
 import { FuelDeliverySheet } from './fuel-delivery-sheet'
 import { TankReadingSheet } from './tank-reading-sheet'
 
-export type TankReadingHistoryFilter = 'all' | 'delivery' | 'reading'
+export type TankReadingHistoryFilter = 'all' | 'delivery' | 'dipped'
 
 export function TankReadingHistory({
   tenantId,
@@ -34,28 +34,28 @@ export function TankReadingHistory({
   filter?: TankReadingHistoryFilter
 }) {
   const [offset, setOffset] = useState(0)
-  const deliveries = useFuelDeliveriesQuery(
+  const records = useTankReadingRecordsQuery(
     tenantId,
-    fuelDeliveriesInput(offset, filter === 'all' ? undefined : filter),
+    tankReadingRecordsInput(offset, filter === 'all' ? undefined : filter),
   )
-  const deleteDelivery = useDeleteFuelDeliveryMutation(tenantId)
+  const deleteDelivery = useDeleteDeliveryMutation(tenantId)
   const deleteReading = useDeleteTankReadingMutation(tenantId)
-  const [deliveryEditor, setDeliveryEditor] = useState<FuelDeliveryFieldsFragment>()
-  const [readingEditor, setReadingEditor] = useState<FuelDeliveryFieldsFragment>()
-  const [deleting, setDeleting] = useState<FuelDeliveryFieldsFragment>()
+  const [deliveryEditor, setDeliveryEditor] = useState<TankReadingRecordFieldsFragment>()
+  const [readingEditor, setReadingEditor] = useState<TankReadingRecordFieldsFragment>()
+  const [deleting, setDeleting] = useState<TankReadingRecordFieldsFragment>()
 
-  const items = deliveries.data?.items ?? []
-  const totalFromServer = deliveries.data?.totalCount ?? 0
+  const items = records.data?.items ?? []
+  const totalFromServer = records.data?.totalCount ?? 0
   const deletingPending = deleteDelivery.isPending || deleteReading.isPending
 
   const remove = async () => {
     if (!deleting) return
     try {
-      if (deleting.eventType === 'reading') {
-        await deleteReading.mutateAsync({ readingId: deleting.id, expectedRevision: deleting.revision })
+      if (deleting.kind === 'dipped') {
+        await deleteReading.mutateAsync({ recordId: deleting.id, expectedRevision: deleting.revision })
         toast.success('Tank reading deleted')
       } else {
-        await deleteDelivery.mutateAsync({ deliveryId: deleting.id, expectedRevision: deleting.revision })
+        await deleteDelivery.mutateAsync({ recordId: deleting.id, expectedRevision: deleting.revision })
         toast.success('Fuel delivery deleted')
       }
       setDeleting(undefined)
@@ -64,44 +64,44 @@ export function TankReadingHistory({
     }
   }
 
-  const openEditor = (item: FuelDeliveryFieldsFragment) => {
-    if (item.eventType === 'reading') setReadingEditor(item)
-    else if (item.eventType === 'delivery') setDeliveryEditor(item)
+  const openEditor = (item: TankReadingRecordFieldsFragment) => {
+    if (item.kind === 'dipped') setReadingEditor(item)
+    else if (item.kind === 'delivery') setDeliveryEditor(item)
   }
 
   return (
     <section aria-label="Tank reading history" className="space-y-3">
-      {deliveries.isPending ? (
+      {records.isPending ? (
         <div className="flex min-h-40 items-center justify-center rounded-md bg-card shadow-card"><Spinner className="size-5" /></div>
-      ) : deliveries.isError && !deliveries.data ? (
-        <div className="rounded-md bg-card p-5 shadow-card"><p className="text-sm text-destructive">Unable to load tank reading history.</p><Button type="button" size="sm" variant="outline" className="mt-3" onClick={() => deliveries.refetch()}>Try again</Button></div>
-      ) : deliveries.data ? (
+      ) : records.isError && !records.data ? (
+        <div className="rounded-md bg-card p-5 shadow-card"><p className="text-sm text-destructive">Unable to load tank reading history.</p><Button type="button" size="sm" variant="outline" className="mt-3" onClick={() => records.refetch()}>Try again</Button></div>
+      ) : records.data ? (
         <>
-          {deliveries.isRefetchError && (
+          {records.isRefetchError && (
             <p className="text-sm text-status-warning">
               Unable to refresh. Showing the last available history.
             </p>
           )}
           <div className="overflow-hidden rounded-md bg-card shadow-card md:hidden">
             {items.map((item) => {
-              const meta = eventMeta(item.eventType)
+              const meta = kindMeta(item.kind)
               return (
                 <article key={item.id} className="border-b border-border/60 p-4 last:border-0">
                   <div className="flex items-start gap-3">
                     <span className={`flex size-10 shrink-0 items-center justify-center rounded-md ${meta.iconClass}`}><meta.Icon aria-hidden="true" className="size-5" /></span>
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <p className="font-medium text-text-heading">{formatDate(item.deliveryDate)}</p>
+                        <p className="font-medium text-text-heading">{formatDate(item.readingDate)}</p>
                         <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium uppercase tracking-wide ${meta.badgeClass}`}>{meta.label}</span>
                       </div>
                       <p className="mt-1 text-sm text-text-secondary">{summary(item)}</p>
                     </div>
-                    {item.canManage && item.eventType !== 'manual_override' && (
+                    {item.canManage && item.kind !== 'manual_override' && (
                       <HistoryActions item={item} onEdit={() => openEditor(item)} onDelete={() => setDeleting(item)} />
                     )}
                   </div>
                   <div className="mt-3 space-y-1 border-t border-border/60 pt-3">
-                    {item.readings.map((reading) => <p key={reading.tankId} className="text-sm"><span className="font-medium text-text-heading">{reading.tankLabel}</span><span className="text-text-secondary">: {formatReadingLine(item.eventType, reading)}</span></p>)}
+                    {item.tankReadings.map((reading) => <p key={reading.tankId} className="text-sm"><span className="font-medium text-text-heading">{reading.tankLabel}</span><span className="text-text-secondary">: {formatReadingLine(item.kind, reading)}</span></p>)}
                     {item.notes && <p className="pt-1 text-sm text-text-secondary">{item.notes}</p>}
                     <p className="pt-1 text-xs text-text-tertiary">Recorded by {item.createdByName}{item.updatedByName ? ` · Updated by ${item.updatedByName}` : ''}</p>
                   </div>
@@ -116,22 +116,22 @@ export function TankReadingHistory({
               <thead><tr className="border-b border-border/70"><th className="h-11 px-4 text-left text-xs font-medium text-text-secondary">Date</th><th className="h-11 px-4 text-left text-xs font-medium text-text-secondary">Event</th><th className="h-11 px-4 text-left text-xs font-medium text-text-secondary">Tank readings</th><th className="h-11 px-4 text-left text-xs font-medium text-text-secondary">Notes</th><th className="h-11 px-4 text-left text-xs font-medium text-text-secondary">Recorded by</th><th className="w-14" /></tr></thead>
               <tbody>
                 {items.map((item) => {
-                  const meta = eventMeta(item.eventType)
+                  const meta = kindMeta(item.kind)
                   return (
                     <tr key={item.id} className="border-b border-border/60 last:border-0">
-                      <td className="whitespace-nowrap px-4 py-3 align-top font-medium text-text-heading">{formatDate(item.deliveryDate)}</td>
+                      <td className="whitespace-nowrap px-4 py-3 align-top font-medium text-text-heading">{formatDate(item.readingDate)}</td>
                       <td className="px-4 py-3 align-top text-text-secondary">
                         <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium uppercase tracking-wide ${meta.badgeClass}`}>{meta.label}</span>
-                        {item.eventType === 'delivery' && item.lines.length > 0 && (
+                        {item.kind === 'delivery' && item.lines.length > 0 && (
                           <div className="mt-1 space-y-0.5">
                             {item.lines.map((line) => <div key={line.productId} className="text-text-secondary">{line.productName}: <span className="tabular-nums">{formatNumber(line.quantity)} L</span></div>)}
                           </div>
                         )}
                       </td>
-                      <td className="px-4 py-3 align-top">{item.readings.map((reading) => <div key={reading.tankId}><span className="font-medium text-text-heading">{reading.tankLabel}</span>: <span className="whitespace-nowrap tabular-nums text-text-secondary">{formatReadingLine(item.eventType, reading)}</span></div>)}</td>
+                      <td className="px-4 py-3 align-top">{item.tankReadings.map((reading) => <div key={reading.tankId}><span className="font-medium text-text-heading">{reading.tankLabel}</span>: <span className="whitespace-nowrap tabular-nums text-text-secondary">{formatReadingLine(item.kind, reading)}</span></div>)}</td>
                       <td className="max-w-64 px-4 py-3 align-top text-text-secondary">{item.notes || '—'}</td>
                       <td className="px-4 py-3 align-top text-text-secondary">{item.createdByName}{item.updatedByName && <span className="block text-xs text-text-tertiary">Updated by {item.updatedByName}</span>}</td>
-                      <td className="px-2 py-2 align-top">{item.canManage && item.eventType !== 'manual_override' && <HistoryActions item={item} onEdit={() => openEditor(item)} onDelete={() => setDeleting(item)} />}</td>
+                      <td className="px-2 py-2 align-top">{item.canManage && item.kind !== 'manual_override' && <HistoryActions item={item} onEdit={() => openEditor(item)} onDelete={() => setDeleting(item)} />}</td>
                     </tr>
                   )
                 })}
@@ -140,11 +140,11 @@ export function TankReadingHistory({
             </table>
           </div>
 
-          {(offset > 0 || offset + fuelDeliveryPageSize < totalFromServer) && (
+          {(offset > 0 || offset + tankReadingRecordPageSize < totalFromServer) && (
             <nav aria-label="Tank reading history pagination" className="flex items-center justify-between gap-3">
-              <Button type="button" size="sm" variant="outline" disabled={offset === 0 || deliveries.isFetching} onClick={() => setOffset((value) => Math.max(0, value - fuelDeliveryPageSize))}>Newer</Button>
-              <span className="text-sm text-text-secondary">{offset + 1}–{Math.min(offset + fuelDeliveryPageSize, totalFromServer)} of {totalFromServer}</span>
-              <Button type="button" size="sm" variant="outline" disabled={offset + fuelDeliveryPageSize >= totalFromServer || deliveries.isFetching} onClick={() => setOffset((value) => value + fuelDeliveryPageSize)}>Older</Button>
+              <Button type="button" size="sm" variant="outline" disabled={offset === 0 || records.isFetching} onClick={() => setOffset((value) => Math.max(0, value - tankReadingRecordPageSize))}>Newer</Button>
+              <span className="text-sm text-text-secondary">{offset + 1}–{Math.min(offset + tankReadingRecordPageSize, totalFromServer)} of {totalFromServer}</span>
+              <Button type="button" size="sm" variant="outline" disabled={offset + tankReadingRecordPageSize >= totalFromServer || records.isFetching} onClick={() => setOffset((value) => value + tankReadingRecordPageSize)}>Older</Button>
             </nav>
           )}
         </>
@@ -154,8 +154,8 @@ export function TankReadingHistory({
       {readingEditor && <TankReadingSheet key={readingEditor.id} tenantId={tenantId} timezone={timezone} products={products} tanks={tanks} reading={readingEditor} onClose={() => setReadingEditor(undefined)} />}
       <ConfirmationDialog
         open={Boolean(deleting)}
-        title={deleting?.eventType === 'reading' ? 'Delete tank reading?' : 'Delete fuel delivery?'}
-        description={deleting ? formatDate(deleting.deliveryDate) : undefined}
+        title={deleting?.kind === 'dipped' ? 'Delete tank reading?' : 'Delete fuel delivery?'}
+        description={deleting ? formatDate(deleting.readingDate) : undefined}
         icon={Trash2}
         variant="danger"
         confirmText="Delete"
@@ -164,7 +164,7 @@ export function TankReadingHistory({
         onConfirm={() => void remove()}
       >
         <p className="text-sm text-text-secondary">
-          {deleting?.eventType === 'reading'
+          {deleting?.kind === 'dipped'
             ? 'Removes the tank reading and recalculates the current reading. Deletion stays auditable.'
             : 'Removes the delivery and recalculates tank readings. Deletion stays auditable.'}
         </p>
@@ -173,11 +173,11 @@ export function TankReadingHistory({
   )
 }
 
-function HistoryActions({ item, onEdit, onDelete }: { item: FuelDeliveryFieldsFragment; onEdit: () => void; onDelete: () => void }) {
-  const label = item.eventType === 'reading' ? 'reading' : 'delivery'
+function HistoryActions({ item, onEdit, onDelete }: { item: TankReadingRecordFieldsFragment; onEdit: () => void; onDelete: () => void }) {
+  const label = item.kind === 'dipped' ? 'reading' : 'delivery'
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger aria-label={`Actions for ${label} on ${item.deliveryDate}`} className="inline-flex size-9 items-center justify-center rounded-sm text-text-secondary outline-none hover:bg-surface-hover focus-visible:ring-3 focus-visible:ring-ring/30"><MoreVertical aria-hidden="true" className="size-4" /></DropdownMenuTrigger>
+      <DropdownMenuTrigger aria-label={`Actions for ${label} on ${item.readingDate}`} className="inline-flex size-9 items-center justify-center rounded-sm text-text-secondary outline-none hover:bg-surface-hover focus-visible:ring-3 focus-visible:ring-ring/30"><MoreVertical aria-hidden="true" className="size-4" /></DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuItem onSelect={onEdit}><Pencil aria-hidden="true" /> Edit {label}</DropdownMenuItem>
         <DropdownMenuItem variant="destructive" onSelect={onDelete}><Trash2 aria-hidden="true" /> Delete {label}</DropdownMenuItem>
@@ -188,7 +188,7 @@ function HistoryActions({ item, onEdit, onDelete }: { item: FuelDeliveryFieldsFr
 
 function EmptyState({ filter }: { filter: TankReadingHistoryFilter }) {
   const copy =
-    filter === 'reading'
+    filter === 'dipped'
       ? { title: 'No tank readings', body: 'Record the first dip reading.', Icon: Gauge }
       : filter === 'delivery'
         ? { title: 'No fuel deliveries', body: 'Record the first tanker delivery and tank readings.', Icon: Truck }
@@ -202,10 +202,10 @@ function EmptyState({ filter }: { filter: TankReadingHistoryFilter }) {
   )
 }
 
-type EventMeta = { label: string; badgeClass: string; iconClass: string; Icon: LucideIcon }
+type KindMeta = { label: string; badgeClass: string; iconClass: string; Icon: LucideIcon }
 
-function eventMeta(eventType: FuelDeliveryFieldsFragment['eventType']): EventMeta {
-  if (eventType === 'reading') {
+function kindMeta(kind: TankReadingRecordFieldsFragment['kind']): KindMeta {
+  if (kind === 'dipped') {
     return {
       label: 'Reading',
       badgeClass: 'bg-primary/10 text-primary',
@@ -213,7 +213,7 @@ function eventMeta(eventType: FuelDeliveryFieldsFragment['eventType']): EventMet
       Icon: Gauge,
     }
   }
-  if (eventType === 'manual_override') {
+  if (kind === 'manual_override') {
     return {
       label: 'Override',
       badgeClass: 'bg-status-warning/15 text-status-warning',
@@ -229,22 +229,22 @@ function eventMeta(eventType: FuelDeliveryFieldsFragment['eventType']): EventMet
   }
 }
 
-function summary(item: FuelDeliveryFieldsFragment) {
-  if (item.eventType === 'manual_override') return 'Manual reading override'
-  if (item.eventType === 'reading') {
-    const first = item.readings[0]
+function summary(item: TankReadingRecordFieldsFragment) {
+  if (item.kind === 'manual_override') return 'Manual reading override'
+  if (item.kind === 'dipped') {
+    const first = item.tankReadings[0]
     if (!first) return 'Tank reading'
     const base = `${first.tankLabel}: ${formatNumber(first.afterReading)}`
-    return item.readings.length > 1 ? `${base} · +${item.readings.length - 1} more` : base
+    return item.tankReadings.length > 1 ? `${base} · +${item.tankReadings.length - 1} more` : base
   }
   return item.lines.map((line) => `${line.productName}: ${formatNumber(line.quantity)} L`).join(' · ')
 }
 
 function formatReadingLine(
-  eventType: FuelDeliveryFieldsFragment['eventType'],
-  reading: FuelDeliveryFieldsFragment['readings'][number],
+  kind: TankReadingRecordFieldsFragment['kind'],
+  reading: TankReadingRecordFieldsFragment['tankReadings'][number],
 ) {
-  if (eventType === 'reading') return formatNumber(reading.afterReading)
+  if (kind === 'dipped') return formatNumber(reading.afterReading)
   return `${formatReading(reading.beforeReading)} → ${formatReading(reading.afterReading)}`
 }
 

@@ -14,7 +14,8 @@
     "register-superadmin": "tsx scripts/register-superadmin.ts",
     "db:clear": "tsx scripts/clear-database.ts",
     "db:indexes": "tsx scripts/ensure-indexes.ts",
-    "db:migrate-tenant-access": "tsx scripts/migrate-tenant-access.ts"
+    "db:migrate-tenant-access": "tsx scripts/migrate-tenant-access.ts",
+    "db:migrate-tank-reading-records": "tsx scripts/migrate-fuel-deliveries-to-tank-reading-records.ts"
   },
   "dependencies": {
     "@apollo/server": "^5.5.1",

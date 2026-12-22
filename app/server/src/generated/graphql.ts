@@ -75,12 +75,12 @@ export type CheckOutAttendanceInput = {
   sessionId: Scalars['ObjectId']['input'];
 };
 
-export type CreateFuelDeliveryInput = {
-  deliveryDate: Scalars['String']['input'];
+export type CreateDeliveryInput = {
   idempotencyKey: Scalars['String']['input'];
-  lines: Array<FuelDeliveryLineInput>;
+  lines: Array<DeliveryLineInput>;
   notes?: InputMaybe<Scalars['String']['input']>;
-  readings: Array<FuelTankReadingInput>;
+  readingDate: Scalars['String']['input'];
+  tankReadings: Array<DeliveryReadingInput>;
 };
 
 export type CreateFuelProductInput = {
@@ -126,11 +126,11 @@ export type CreateShiftInput = {
   startTime: Scalars['String']['input'];
 };
 
-export type CreateTankReadingsInput = {
-  entries: Array<TankReadingEntryInput>;
+export type CreateTankReadingInput = {
   idempotencyKey: Scalars['String']['input'];
   notes?: InputMaybe<Scalars['String']['input']>;
   readingDate: Scalars['String']['input'];
+  tankReadings: Array<TankReadingInput>;
 };
 
 export type CreateTenantInput = {
@@ -161,9 +161,9 @@ export type DeactivateUserInput = {
   userId: Scalars['ObjectId']['input'];
 };
 
-export type DeleteFuelDeliveryInput = {
-  deliveryId: Scalars['ObjectId']['input'];
+export type DeleteDeliveryInput = {
   expectedRevision: Scalars['Int']['input'];
+  recordId: Scalars['ObjectId']['input'];
 };
 
 export type DeleteFuelPriceChangeInput = {
@@ -186,7 +186,7 @@ export type DeleteShiftInput = {
 
 export type DeleteTankReadingInput = {
   expectedRevision: Scalars['Int']['input'];
-  readingId: Scalars['ObjectId']['input'];
+  recordId: Scalars['ObjectId']['input'];
 };
 
 export type DeleteTenantInput = {
@@ -195,6 +195,24 @@ export type DeleteTenantInput = {
 
 export type DeleteUserInput = {
   userId: Scalars['ObjectId']['input'];
+};
+
+export type DeliveryLine = {
+  __typename?: 'DeliveryLine';
+  productId: Scalars['ObjectId']['output'];
+  productName: Scalars['String']['output'];
+  quantity: Scalars['Decimal']['output'];
+};
+
+export type DeliveryLineInput = {
+  productId: Scalars['ObjectId']['input'];
+  quantity: Scalars['Decimal']['input'];
+};
+
+export type DeliveryReadingInput = {
+  afterReading: Scalars['Decimal']['input'];
+  beforeReading: Scalars['Decimal']['input'];
+  tankId: Scalars['ObjectId']['input'];
 };
 
 export type DisposalBatch = {
@@ -294,51 +312,6 @@ export type FinancialSummaryInput = {
   startDate: Scalars['String']['input'];
 };
 
-export type FuelDeliveriesInput = {
-  eventType?: InputMaybe<FuelDeliveryEventType>;
-  limit?: InputMaybe<Scalars['Int']['input']>;
-  offset?: InputMaybe<Scalars['Int']['input']>;
-};
-
-export type FuelDelivery = {
-  __typename?: 'FuelDelivery';
-  canManage: Scalars['Boolean']['output'];
-  createdAt: Scalars['String']['output'];
-  createdByName: Scalars['String']['output'];
-  deliveryDate: Scalars['String']['output'];
-  eventType: FuelDeliveryEventType;
-  id: Scalars['ObjectId']['output'];
-  lines: Array<FuelDeliveryLine>;
-  notes?: Maybe<Scalars['String']['output']>;
-  readings: Array<FuelTankReading>;
-  revision: Scalars['Int']['output'];
-  updatedAt: Scalars['String']['output'];
-  updatedByName?: Maybe<Scalars['String']['output']>;
-};
-
-export type FuelDeliveryEventType =
-  | 'delivery'
-  | 'manual_override'
-  | 'reading';
-
-export type FuelDeliveryLine = {
-  __typename?: 'FuelDeliveryLine';
-  productId: Scalars['ObjectId']['output'];
-  productName: Scalars['String']['output'];
-  quantity: Scalars['Decimal']['output'];
-};
-
-export type FuelDeliveryLineInput = {
-  productId: Scalars['ObjectId']['input'];
-  quantity: Scalars['Decimal']['input'];
-};
-
-export type FuelDeliveryPage = {
-  __typename?: 'FuelDeliveryPage';
-  items: Array<FuelDelivery>;
-  totalCount: Scalars['Int']['output'];
-};
-
 export type FuelPriceChange = {
   __typename?: 'FuelPriceChange';
   effectiveAt: Scalars['String']['output'];
@@ -410,22 +383,6 @@ export type FuelTank = {
   status: FuelSetupStatus;
 };
 
-export type FuelTankReading = {
-  __typename?: 'FuelTankReading';
-  afterReading: Scalars['Decimal']['output'];
-  beforeReading?: Maybe<Scalars['Decimal']['output']>;
-  productId: Scalars['ObjectId']['output'];
-  productName: Scalars['String']['output'];
-  tankId: Scalars['ObjectId']['output'];
-  tankLabel: Scalars['String']['output'];
-};
-
-export type FuelTankReadingInput = {
-  afterReading: Scalars['Decimal']['input'];
-  beforeReading: Scalars['Decimal']['input'];
-  tankId: Scalars['ObjectId']['input'];
-};
-
 export type InventoryProduct = {
   __typename?: 'InventoryProduct';
   id: Scalars['ObjectId']['output'];
@@ -483,14 +440,14 @@ export type Mutation = {
   changeFuelPrice: FuelProduct;
   checkInAttendance: AttendanceStatus;
   checkOutAttendance: AttendanceStatus;
-  createFuelDelivery: FuelDelivery;
+  createDelivery: TankReadingRecord;
   createFuelProduct: FuelProduct;
   createFuelTank: FuelTank;
   createInventoryProduct: InventoryProduct;
   createPumpMeter: PumpMeter;
   createReport: CreateReportPayload;
   createShift: Shift;
-  createTankReadings: FuelDelivery;
+  createTankReading: TankReadingRecord;
   createTenant: TenantSummary;
   createUser: User;
   deactivateFuelProduct: FuelProduct;
@@ -498,11 +455,11 @@ export type Mutation = {
   deactivateInventoryProduct: InventoryProduct;
   deactivatePumpMeter: PumpMeter;
   deactivateUser: User;
-  deleteFuelDelivery: FuelDelivery;
+  deleteDelivery: TankReadingRecord;
   deleteFuelPriceChange: FuelProduct;
   deleteReport: Report;
   deleteShift: Scalars['Boolean']['output'];
-  deleteTankReading: FuelDelivery;
+  deleteTankReading: TankReadingRecord;
   deleteTenant: Scalars['Boolean']['output'];
   /** @deprecated Use deactivateUser */
   deleteUser: Scalars['Boolean']['output'];
@@ -514,7 +471,7 @@ export type Mutation = {
   setAdminTenants: Array<AdminTenantAccess>;
   setTimesheetDayOverride: TimesheetDay;
   submitReport: Report;
-  updateFuelDelivery: FuelDelivery;
+  updateDelivery: TankReadingRecord;
   updateFuelPriceChange: FuelProduct;
   updateFuelProduct: FuelProduct;
   updateFuelTank: FuelTank;
@@ -525,7 +482,7 @@ export type Mutation = {
   updateReportRemarks: Report;
   updateShift: Shift;
   updateSubmittedReport: Report;
-  updateTankReading: FuelDelivery;
+  updateTankReading: TankReadingRecord;
   updateTenant: TenantSummary;
   updateUser: User;
 };
@@ -561,8 +518,8 @@ export type MutationCheckOutAttendanceArgs = {
 };
 
 
-export type MutationCreateFuelDeliveryArgs = {
-  input: CreateFuelDeliveryInput;
+export type MutationCreateDeliveryArgs = {
+  input: CreateDeliveryInput;
 };
 
 
@@ -596,8 +553,8 @@ export type MutationCreateShiftArgs = {
 };
 
 
-export type MutationCreateTankReadingsArgs = {
-  input: CreateTankReadingsInput;
+export type MutationCreateTankReadingArgs = {
+  input: CreateTankReadingInput;
 };
 
 
@@ -636,8 +593,8 @@ export type MutationDeactivateUserArgs = {
 };
 
 
-export type MutationDeleteFuelDeliveryArgs = {
-  input: DeleteFuelDeliveryInput;
+export type MutationDeleteDeliveryArgs = {
+  input: DeleteDeliveryInput;
 };
 
 
@@ -711,8 +668,8 @@ export type MutationSubmitReportArgs = {
 };
 
 
-export type MutationUpdateFuelDeliveryArgs = {
-  input: UpdateFuelDeliveryInput;
+export type MutationUpdateDeliveryArgs = {
+  input: UpdateDeliveryInput;
 };
 
 
@@ -804,7 +761,6 @@ export type Query = {
   activeTenant?: Maybe<TenantSummary>;
   adminTenantAccess: Array<AdminTenantAccess>;
   financialSummary: FinancialSummary;
-  fuelDeliveries: FuelDeliveryPage;
   fuelSetup: FuelSetup;
   inventoryProducts: InventoryProductPage;
   myAttendance: AttendanceStatus;
@@ -815,6 +771,7 @@ export type Query = {
   reports: ReportPage;
   shifts: Array<Shift>;
   stockMovements: StockMovementPage;
+  tankReadingRecords: TankReadingRecordPage;
   tenantMembers: Array<TenantMember>;
   tenants: Array<TenantAccess>;
   timesheetDays: UserTimesheet;
@@ -831,11 +788,6 @@ export type QueryAdminTenantAccessArgs = {
 
 export type QueryFinancialSummaryArgs = {
   input: FinancialSummaryInput;
-};
-
-
-export type QueryFuelDeliveriesArgs = {
-  input: FuelDeliveriesInput;
 };
 
 
@@ -861,6 +813,11 @@ export type QueryReportsArgs = {
 
 export type QueryStockMovementsArgs = {
   input: StockMovementsInput;
+};
+
+
+export type QueryTankReadingRecordsArgs = {
+  input: TankReadingRecordsInput;
 };
 
 
@@ -1102,9 +1059,52 @@ export type StockMovementsInput = {
   productId: Scalars['ObjectId']['input'];
 };
 
-export type TankReadingEntryInput = {
+export type TankReading = {
+  __typename?: 'TankReading';
+  afterReading: Scalars['Decimal']['output'];
+  beforeReading?: Maybe<Scalars['Decimal']['output']>;
+  productId: Scalars['ObjectId']['output'];
+  productName: Scalars['String']['output'];
+  tankId: Scalars['ObjectId']['output'];
+  tankLabel: Scalars['String']['output'];
+};
+
+export type TankReadingInput = {
   reading: Scalars['Decimal']['input'];
   tankId: Scalars['ObjectId']['input'];
+};
+
+export type TankReadingKind =
+  | 'delivery'
+  | 'dipped'
+  | 'manual_override';
+
+export type TankReadingRecord = {
+  __typename?: 'TankReadingRecord';
+  canManage: Scalars['Boolean']['output'];
+  createdAt: Scalars['String']['output'];
+  createdByName: Scalars['String']['output'];
+  id: Scalars['ObjectId']['output'];
+  kind: TankReadingKind;
+  lines: Array<DeliveryLine>;
+  notes?: Maybe<Scalars['String']['output']>;
+  readingDate: Scalars['String']['output'];
+  revision: Scalars['Int']['output'];
+  tankReadings: Array<TankReading>;
+  updatedAt: Scalars['String']['output'];
+  updatedByName?: Maybe<Scalars['String']['output']>;
+};
+
+export type TankReadingRecordPage = {
+  __typename?: 'TankReadingRecordPage';
+  items: Array<TankReadingRecord>;
+  totalCount: Scalars['Int']['output'];
+};
+
+export type TankReadingRecordsInput = {
+  kind?: InputMaybe<TankReadingKind>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
 };
 
 export type TenantAccess = {
@@ -1177,13 +1177,13 @@ export type TimesheetsFilter = {
   userId?: InputMaybe<Scalars['ObjectId']['input']>;
 };
 
-export type UpdateFuelDeliveryInput = {
-  deliveryDate: Scalars['String']['input'];
-  deliveryId: Scalars['ObjectId']['input'];
+export type UpdateDeliveryInput = {
   expectedRevision: Scalars['Int']['input'];
-  lines: Array<FuelDeliveryLineInput>;
+  lines: Array<DeliveryLineInput>;
   notes?: InputMaybe<Scalars['String']['input']>;
-  readings: Array<FuelTankReadingInput>;
+  readingDate: Scalars['String']['input'];
+  recordId: Scalars['ObjectId']['input'];
+  tankReadings: Array<DeliveryReadingInput>;
 };
 
 export type UpdateFuelPriceChangeInput = {
@@ -1269,11 +1269,11 @@ export type UpdateSubmittedReportInput = {
 };
 
 export type UpdateTankReadingInput = {
-  entries: Array<TankReadingEntryInput>;
   expectedRevision: Scalars['Int']['input'];
   notes?: InputMaybe<Scalars['String']['input']>;
   readingDate: Scalars['String']['input'];
-  readingId: Scalars['ObjectId']['input'];
+  recordId: Scalars['ObjectId']['input'];
+  tankReadings: Array<TankReadingInput>;
 };
 
 export type UpdateTenantInput = {
@@ -1471,7 +1471,7 @@ export type ResolversTypes = {
   ChangeFuelPriceInput: ChangeFuelPriceInput;
   CheckInAttendanceInput: CheckInAttendanceInput;
   CheckOutAttendanceInput: CheckOutAttendanceInput;
-  CreateFuelDeliveryInput: CreateFuelDeliveryInput;
+  CreateDeliveryInput: CreateDeliveryInput;
   CreateFuelProductInput: CreateFuelProductInput;
   CreateFuelTankInput: CreateFuelTankInput;
   CreateInventoryProductInput: CreateInventoryProductInput;
@@ -1479,20 +1479,23 @@ export type ResolversTypes = {
   CreateReportInput: CreateReportInput;
   CreateReportPayload: ResolverTypeWrapper<CreateReportPayload>;
   CreateShiftInput: CreateShiftInput;
-  CreateTankReadingsInput: CreateTankReadingsInput;
+  CreateTankReadingInput: CreateTankReadingInput;
   CreateTenantInput: CreateTenantInput;
   CreateUserInput: CreateUserInput;
   DeactivateFuelSetupInput: DeactivateFuelSetupInput;
   DeactivateInventoryProductInput: DeactivateInventoryProductInput;
   DeactivateUserInput: DeactivateUserInput;
   Decimal: ResolverTypeWrapper<Scalars['Decimal']['output']>;
-  DeleteFuelDeliveryInput: DeleteFuelDeliveryInput;
+  DeleteDeliveryInput: DeleteDeliveryInput;
   DeleteFuelPriceChangeInput: DeleteFuelPriceChangeInput;
   DeleteReportInput: DeleteReportInput;
   DeleteShiftInput: DeleteShiftInput;
   DeleteTankReadingInput: DeleteTankReadingInput;
   DeleteTenantInput: DeleteTenantInput;
   DeleteUserInput: DeleteUserInput;
+  DeliveryLine: ResolverTypeWrapper<DeliveryLine>;
+  DeliveryLineInput: DeliveryLineInput;
+  DeliveryReadingInput: DeliveryReadingInput;
   DisposalBatch: ResolverTypeWrapper<DisposalBatch>;
   DisposalBatchStatus: DisposalBatchStatus;
   DisposalOpeningSource: DisposalOpeningSource;
@@ -1505,12 +1508,6 @@ export type ResolversTypes = {
   FinancialEntryInput: FinancialEntryInput;
   FinancialSummary: ResolverTypeWrapper<FinancialSummary>;
   FinancialSummaryInput: FinancialSummaryInput;
-  FuelDeliveriesInput: FuelDeliveriesInput;
-  FuelDelivery: ResolverTypeWrapper<FuelDelivery>;
-  FuelDeliveryEventType: FuelDeliveryEventType;
-  FuelDeliveryLine: ResolverTypeWrapper<FuelDeliveryLine>;
-  FuelDeliveryLineInput: FuelDeliveryLineInput;
-  FuelDeliveryPage: ResolverTypeWrapper<FuelDeliveryPage>;
   FuelPriceChange: ResolverTypeWrapper<FuelPriceChange>;
   FuelPriceChangeStatus: FuelPriceChangeStatus;
   FuelPriceHistoryEntry: ResolverTypeWrapper<FuelPriceHistoryEntry>;
@@ -1519,8 +1516,6 @@ export type ResolversTypes = {
   FuelSetup: ResolverTypeWrapper<FuelSetup>;
   FuelSetupStatus: FuelSetupStatus;
   FuelTank: ResolverTypeWrapper<FuelTank>;
-  FuelTankReading: ResolverTypeWrapper<FuelTankReading>;
-  FuelTankReadingInput: FuelTankReadingInput;
   Int: ResolverTypeWrapper<Scalars['Int']['output']>;
   InventoryProduct: ResolverTypeWrapper<InventoryProduct>;
   InventoryProductPage: ResolverTypeWrapper<InventoryProductPage>;
@@ -1561,7 +1556,12 @@ export type ResolversTypes = {
   StockMovementType: StockMovementType;
   StockMovementsInput: StockMovementsInput;
   String: ResolverTypeWrapper<Scalars['String']['output']>;
-  TankReadingEntryInput: TankReadingEntryInput;
+  TankReading: ResolverTypeWrapper<TankReading>;
+  TankReadingInput: TankReadingInput;
+  TankReadingKind: TankReadingKind;
+  TankReadingRecord: ResolverTypeWrapper<TankReadingRecord>;
+  TankReadingRecordPage: ResolverTypeWrapper<TankReadingRecordPage>;
+  TankReadingRecordsInput: TankReadingRecordsInput;
   TenantAccess: ResolverTypeWrapper<TenantAccess>;
   TenantMember: ResolverTypeWrapper<TenantMember>;
   TenantSummary: ResolverTypeWrapper<TenantSummary>;
@@ -1571,7 +1571,7 @@ export type ResolversTypes = {
   TimesheetPage: ResolverTypeWrapper<TimesheetPage>;
   TimesheetUserSummary: ResolverTypeWrapper<TimesheetUserSummary>;
   TimesheetsFilter: TimesheetsFilter;
-  UpdateFuelDeliveryInput: UpdateFuelDeliveryInput;
+  UpdateDeliveryInput: UpdateDeliveryInput;
   UpdateFuelPriceChangeInput: UpdateFuelPriceChangeInput;
   UpdateFuelProductInput: UpdateFuelProductInput;
   UpdateFuelTankInput: UpdateFuelTankInput;
@@ -1611,7 +1611,7 @@ export type ResolversParentTypes = {
   ChangeFuelPriceInput: ChangeFuelPriceInput;
   CheckInAttendanceInput: CheckInAttendanceInput;
   CheckOutAttendanceInput: CheckOutAttendanceInput;
-  CreateFuelDeliveryInput: CreateFuelDeliveryInput;
+  CreateDeliveryInput: CreateDeliveryInput;
   CreateFuelProductInput: CreateFuelProductInput;
   CreateFuelTankInput: CreateFuelTankInput;
   CreateInventoryProductInput: CreateInventoryProductInput;
@@ -1619,20 +1619,23 @@ export type ResolversParentTypes = {
   CreateReportInput: CreateReportInput;
   CreateReportPayload: CreateReportPayload;
   CreateShiftInput: CreateShiftInput;
-  CreateTankReadingsInput: CreateTankReadingsInput;
+  CreateTankReadingInput: CreateTankReadingInput;
   CreateTenantInput: CreateTenantInput;
   CreateUserInput: CreateUserInput;
   DeactivateFuelSetupInput: DeactivateFuelSetupInput;
   DeactivateInventoryProductInput: DeactivateInventoryProductInput;
   DeactivateUserInput: DeactivateUserInput;
   Decimal: Scalars['Decimal']['output'];
-  DeleteFuelDeliveryInput: DeleteFuelDeliveryInput;
+  DeleteDeliveryInput: DeleteDeliveryInput;
   DeleteFuelPriceChangeInput: DeleteFuelPriceChangeInput;
   DeleteReportInput: DeleteReportInput;
   DeleteShiftInput: DeleteShiftInput;
   DeleteTankReadingInput: DeleteTankReadingInput;
   DeleteTenantInput: DeleteTenantInput;
   DeleteUserInput: DeleteUserInput;
+  DeliveryLine: DeliveryLine;
+  DeliveryLineInput: DeliveryLineInput;
+  DeliveryReadingInput: DeliveryReadingInput;
   DisposalBatch: DisposalBatch;
   DisposalReading: DisposalReading;
   EditableDisposalInput: EditableDisposalInput;
@@ -1642,18 +1645,11 @@ export type ResolversParentTypes = {
   FinancialEntryInput: FinancialEntryInput;
   FinancialSummary: FinancialSummary;
   FinancialSummaryInput: FinancialSummaryInput;
-  FuelDeliveriesInput: FuelDeliveriesInput;
-  FuelDelivery: FuelDelivery;
-  FuelDeliveryLine: FuelDeliveryLine;
-  FuelDeliveryLineInput: FuelDeliveryLineInput;
-  FuelDeliveryPage: FuelDeliveryPage;
   FuelPriceChange: FuelPriceChange;
   FuelPriceHistoryEntry: FuelPriceHistoryEntry;
   FuelProduct: FuelProduct;
   FuelSetup: FuelSetup;
   FuelTank: FuelTank;
-  FuelTankReading: FuelTankReading;
-  FuelTankReadingInput: FuelTankReadingInput;
   Int: Scalars['Int']['output'];
   InventoryProduct: InventoryProduct;
   InventoryProductPage: InventoryProductPage;
@@ -1690,7 +1686,11 @@ export type ResolversParentTypes = {
   StockMovementPageInfo: StockMovementPageInfo;
   StockMovementsInput: StockMovementsInput;
   String: Scalars['String']['output'];
-  TankReadingEntryInput: TankReadingEntryInput;
+  TankReading: TankReading;
+  TankReadingInput: TankReadingInput;
+  TankReadingRecord: TankReadingRecord;
+  TankReadingRecordPage: TankReadingRecordPage;
+  TankReadingRecordsInput: TankReadingRecordsInput;
   TenantAccess: TenantAccess;
   TenantMember: TenantMember;
   TenantSummary: TenantSummary;
@@ -1699,7 +1699,7 @@ export type ResolversParentTypes = {
   TimesheetPage: TimesheetPage;
   TimesheetUserSummary: TimesheetUserSummary;
   TimesheetsFilter: TimesheetsFilter;
-  UpdateFuelDeliveryInput: UpdateFuelDeliveryInput;
+  UpdateDeliveryInput: UpdateDeliveryInput;
   UpdateFuelPriceChangeInput: UpdateFuelPriceChangeInput;
   UpdateFuelProductInput: UpdateFuelProductInput;
   UpdateFuelTankInput: UpdateFuelTankInput;
@@ -1756,6 +1756,12 @@ export type CreateReportPayloadResolvers<ContextType = GraphqlContext, ParentTyp
 export interface DecimalScalarConfig extends GraphQLScalarTypeConfig<ResolversTypes['Decimal'], any> {
   name: 'Decimal';
 }
+
+export type DeliveryLineResolvers<ContextType = GraphqlContext, ParentType extends ResolversParentTypes['DeliveryLine'] = ResolversParentTypes['DeliveryLine']> = {
+  productId?: Resolver<ResolversTypes['ObjectId'], ParentType, ContextType>;
+  productName?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  quantity?: Resolver<ResolversTypes['Decimal'], ParentType, ContextType>;
+};
 
 export type DisposalBatchResolvers<ContextType = GraphqlContext, ParentType extends ResolversParentTypes['DisposalBatch'] = ResolversParentTypes['DisposalBatch']> = {
   blockingIssues?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
@@ -1816,32 +1822,6 @@ export type FinancialSummaryResolvers<ContextType = GraphqlContext, ParentType e
   totals?: Resolver<ResolversTypes['FinancialAmounts'], ParentType, ContextType>;
 };
 
-export type FuelDeliveryResolvers<ContextType = GraphqlContext, ParentType extends ResolversParentTypes['FuelDelivery'] = ResolversParentTypes['FuelDelivery']> = {
-  canManage?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
-  createdAt?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
-  createdByName?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
-  deliveryDate?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
-  eventType?: Resolver<ResolversTypes['FuelDeliveryEventType'], ParentType, ContextType>;
-  id?: Resolver<ResolversTypes['ObjectId'], ParentType, ContextType>;
-  lines?: Resolver<Array<ResolversTypes['FuelDeliveryLine']>, ParentType, ContextType>;
-  notes?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
-  readings?: Resolver<Array<ResolversTypes['FuelTankReading']>, ParentType, ContextType>;
-  revision?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
-  updatedAt?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
-  updatedByName?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
-};
-
-export type FuelDeliveryLineResolvers<ContextType = GraphqlContext, ParentType extends ResolversParentTypes['FuelDeliveryLine'] = ResolversParentTypes['FuelDeliveryLine']> = {
-  productId?: Resolver<ResolversTypes['ObjectId'], ParentType, ContextType>;
-  productName?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
-  quantity?: Resolver<ResolversTypes['Decimal'], ParentType, ContextType>;
-};
-
-export type FuelDeliveryPageResolvers<ContextType = GraphqlContext, ParentType extends ResolversParentTypes['FuelDeliveryPage'] = ResolversParentTypes['FuelDeliveryPage']> = {
-  items?: Resolver<Array<ResolversTypes['FuelDelivery']>, ParentType, ContextType>;
-  totalCount?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
-};
-
 export type FuelPriceChangeResolvers<ContextType = GraphqlContext, ParentType extends ResolversParentTypes['FuelPriceChange'] = ResolversParentTypes['FuelPriceChange']> = {
   effectiveAt?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   effectiveDate?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
@@ -1893,15 +1873,6 @@ export type FuelTankResolvers<ContextType = GraphqlContext, ParentType extends R
   status?: Resolver<ResolversTypes['FuelSetupStatus'], ParentType, ContextType>;
 };
 
-export type FuelTankReadingResolvers<ContextType = GraphqlContext, ParentType extends ResolversParentTypes['FuelTankReading'] = ResolversParentTypes['FuelTankReading']> = {
-  afterReading?: Resolver<ResolversTypes['Decimal'], ParentType, ContextType>;
-  beforeReading?: Resolver<Maybe<ResolversTypes['Decimal']>, ParentType, ContextType>;
-  productId?: Resolver<ResolversTypes['ObjectId'], ParentType, ContextType>;
-  productName?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
-  tankId?: Resolver<ResolversTypes['ObjectId'], ParentType, ContextType>;
-  tankLabel?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
-};
-
 export type InventoryProductResolvers<ContextType = GraphqlContext, ParentType extends ResolversParentTypes['InventoryProduct'] = ResolversParentTypes['InventoryProduct']> = {
   id?: Resolver<ResolversTypes['ObjectId'], ParentType, ContextType>;
   name?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
@@ -1934,14 +1905,14 @@ export type MutationResolvers<ContextType = GraphqlContext, ParentType extends R
   changeFuelPrice?: Resolver<ResolversTypes['FuelProduct'], ParentType, ContextType, RequireFields<MutationChangeFuelPriceArgs, 'input'>>;
   checkInAttendance?: Resolver<ResolversTypes['AttendanceStatus'], ParentType, ContextType, RequireFields<MutationCheckInAttendanceArgs, 'input'>>;
   checkOutAttendance?: Resolver<ResolversTypes['AttendanceStatus'], ParentType, ContextType, RequireFields<MutationCheckOutAttendanceArgs, 'input'>>;
-  createFuelDelivery?: Resolver<ResolversTypes['FuelDelivery'], ParentType, ContextType, RequireFields<MutationCreateFuelDeliveryArgs, 'input'>>;
+  createDelivery?: Resolver<ResolversTypes['TankReadingRecord'], ParentType, ContextType, RequireFields<MutationCreateDeliveryArgs, 'input'>>;
   createFuelProduct?: Resolver<ResolversTypes['FuelProduct'], ParentType, ContextType, RequireFields<MutationCreateFuelProductArgs, 'input'>>;
   createFuelTank?: Resolver<ResolversTypes['FuelTank'], ParentType, ContextType, RequireFields<MutationCreateFuelTankArgs, 'input'>>;
   createInventoryProduct?: Resolver<ResolversTypes['InventoryProduct'], ParentType, ContextType, RequireFields<MutationCreateInventoryProductArgs, 'input'>>;
   createPumpMeter?: Resolver<ResolversTypes['PumpMeter'], ParentType, ContextType, RequireFields<MutationCreatePumpMeterArgs, 'input'>>;
   createReport?: Resolver<ResolversTypes['CreateReportPayload'], ParentType, ContextType, RequireFields<MutationCreateReportArgs, 'input'>>;
   createShift?: Resolver<ResolversTypes['Shift'], ParentType, ContextType, RequireFields<MutationCreateShiftArgs, 'input'>>;
-  createTankReadings?: Resolver<ResolversTypes['FuelDelivery'], ParentType, ContextType, RequireFields<MutationCreateTankReadingsArgs, 'input'>>;
+  createTankReading?: Resolver<ResolversTypes['TankReadingRecord'], ParentType, ContextType, RequireFields<MutationCreateTankReadingArgs, 'input'>>;
   createTenant?: Resolver<ResolversTypes['TenantSummary'], ParentType, ContextType, RequireFields<MutationCreateTenantArgs, 'input'>>;
   createUser?: Resolver<ResolversTypes['User'], ParentType, ContextType, RequireFields<MutationCreateUserArgs, 'input'>>;
   deactivateFuelProduct?: Resolver<ResolversTypes['FuelProduct'], ParentType, ContextType, RequireFields<MutationDeactivateFuelProductArgs, 'input'>>;
@@ -1949,11 +1920,11 @@ export type MutationResolvers<ContextType = GraphqlContext, ParentType extends R
   deactivateInventoryProduct?: Resolver<ResolversTypes['InventoryProduct'], ParentType, ContextType, RequireFields<MutationDeactivateInventoryProductArgs, 'input'>>;
   deactivatePumpMeter?: Resolver<ResolversTypes['PumpMeter'], ParentType, ContextType, RequireFields<MutationDeactivatePumpMeterArgs, 'input'>>;
   deactivateUser?: Resolver<ResolversTypes['User'], ParentType, ContextType, RequireFields<MutationDeactivateUserArgs, 'input'>>;
-  deleteFuelDelivery?: Resolver<ResolversTypes['FuelDelivery'], ParentType, ContextType, RequireFields<MutationDeleteFuelDeliveryArgs, 'input'>>;
+  deleteDelivery?: Resolver<ResolversTypes['TankReadingRecord'], ParentType, ContextType, RequireFields<MutationDeleteDeliveryArgs, 'input'>>;
   deleteFuelPriceChange?: Resolver<ResolversTypes['FuelProduct'], ParentType, ContextType, RequireFields<MutationDeleteFuelPriceChangeArgs, 'input'>>;
   deleteReport?: Resolver<ResolversTypes['Report'], ParentType, ContextType, RequireFields<MutationDeleteReportArgs, 'input'>>;
   deleteShift?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationDeleteShiftArgs, 'input'>>;
-  deleteTankReading?: Resolver<ResolversTypes['FuelDelivery'], ParentType, ContextType, RequireFields<MutationDeleteTankReadingArgs, 'input'>>;
+  deleteTankReading?: Resolver<ResolversTypes['TankReadingRecord'], ParentType, ContextType, RequireFields<MutationDeleteTankReadingArgs, 'input'>>;
   deleteTenant?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationDeleteTenantArgs, 'input'>>;
   deleteUser?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationDeleteUserArgs, 'input'>>;
   reconcileInventoryProductCount?: Resolver<ResolversTypes['StockMovement'], ParentType, ContextType, RequireFields<MutationReconcileInventoryProductCountArgs, 'input'>>;
@@ -1964,7 +1935,7 @@ export type MutationResolvers<ContextType = GraphqlContext, ParentType extends R
   setAdminTenants?: Resolver<Array<ResolversTypes['AdminTenantAccess']>, ParentType, ContextType, RequireFields<MutationSetAdminTenantsArgs, 'input'>>;
   setTimesheetDayOverride?: Resolver<ResolversTypes['TimesheetDay'], ParentType, ContextType, RequireFields<MutationSetTimesheetDayOverrideArgs, 'input'>>;
   submitReport?: Resolver<ResolversTypes['Report'], ParentType, ContextType, RequireFields<MutationSubmitReportArgs, 'input'>>;
-  updateFuelDelivery?: Resolver<ResolversTypes['FuelDelivery'], ParentType, ContextType, RequireFields<MutationUpdateFuelDeliveryArgs, 'input'>>;
+  updateDelivery?: Resolver<ResolversTypes['TankReadingRecord'], ParentType, ContextType, RequireFields<MutationUpdateDeliveryArgs, 'input'>>;
   updateFuelPriceChange?: Resolver<ResolversTypes['FuelProduct'], ParentType, ContextType, RequireFields<MutationUpdateFuelPriceChangeArgs, 'input'>>;
   updateFuelProduct?: Resolver<ResolversTypes['FuelProduct'], ParentType, ContextType, RequireFields<MutationUpdateFuelProductArgs, 'input'>>;
   updateFuelTank?: Resolver<ResolversTypes['FuelTank'], ParentType, ContextType, RequireFields<MutationUpdateFuelTankArgs, 'input'>>;
@@ -1975,7 +1946,7 @@ export type MutationResolvers<ContextType = GraphqlContext, ParentType extends R
   updateReportRemarks?: Resolver<ResolversTypes['Report'], ParentType, ContextType, RequireFields<MutationUpdateReportRemarksArgs, 'input'>>;
   updateShift?: Resolver<ResolversTypes['Shift'], ParentType, ContextType, RequireFields<MutationUpdateShiftArgs, 'input'>>;
   updateSubmittedReport?: Resolver<ResolversTypes['Report'], ParentType, ContextType, RequireFields<MutationUpdateSubmittedReportArgs, 'input'>>;
-  updateTankReading?: Resolver<ResolversTypes['FuelDelivery'], ParentType, ContextType, RequireFields<MutationUpdateTankReadingArgs, 'input'>>;
+  updateTankReading?: Resolver<ResolversTypes['TankReadingRecord'], ParentType, ContextType, RequireFields<MutationUpdateTankReadingArgs, 'input'>>;
   updateTenant?: Resolver<ResolversTypes['TenantSummary'], ParentType, ContextType, RequireFields<MutationUpdateTenantArgs, 'input'>>;
   updateUser?: Resolver<ResolversTypes['User'], ParentType, ContextType, RequireFields<MutationUpdateUserArgs, 'input'>>;
 };
@@ -2005,7 +1976,6 @@ export type QueryResolvers<ContextType = GraphqlContext, ParentType extends Reso
   activeTenant?: Resolver<Maybe<ResolversTypes['TenantSummary']>, ParentType, ContextType>;
   adminTenantAccess?: Resolver<Array<ResolversTypes['AdminTenantAccess']>, ParentType, ContextType, RequireFields<QueryAdminTenantAccessArgs, 'input'>>;
   financialSummary?: Resolver<ResolversTypes['FinancialSummary'], ParentType, ContextType, RequireFields<QueryFinancialSummaryArgs, 'input'>>;
-  fuelDeliveries?: Resolver<ResolversTypes['FuelDeliveryPage'], ParentType, ContextType, RequireFields<QueryFuelDeliveriesArgs, 'input'>>;
   fuelSetup?: Resolver<ResolversTypes['FuelSetup'], ParentType, ContextType>;
   inventoryProducts?: Resolver<ResolversTypes['InventoryProductPage'], ParentType, ContextType, RequireFields<QueryInventoryProductsArgs, 'input'>>;
   myAttendance?: Resolver<ResolversTypes['AttendanceStatus'], ParentType, ContextType>;
@@ -2016,6 +1986,7 @@ export type QueryResolvers<ContextType = GraphqlContext, ParentType extends Reso
   reports?: Resolver<ResolversTypes['ReportPage'], ParentType, ContextType, RequireFields<QueryReportsArgs, 'input'>>;
   shifts?: Resolver<Array<ResolversTypes['Shift']>, ParentType, ContextType>;
   stockMovements?: Resolver<ResolversTypes['StockMovementPage'], ParentType, ContextType, RequireFields<QueryStockMovementsArgs, 'input'>>;
+  tankReadingRecords?: Resolver<ResolversTypes['TankReadingRecordPage'], ParentType, ContextType, RequireFields<QueryTankReadingRecordsArgs, 'input'>>;
   tenantMembers?: Resolver<Array<ResolversTypes['TenantMember']>, ParentType, ContextType>;
   tenants?: Resolver<Array<ResolversTypes['TenantAccess']>, ParentType, ContextType>;
   timesheetDays?: Resolver<ResolversTypes['UserTimesheet'], ParentType, ContextType, RequireFields<QueryTimesheetDaysArgs, 'filter'>>;
@@ -2139,6 +2110,35 @@ export type StockMovementPageInfoResolvers<ContextType = GraphqlContext, ParentT
   hasNextPage?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
 };
 
+export type TankReadingResolvers<ContextType = GraphqlContext, ParentType extends ResolversParentTypes['TankReading'] = ResolversParentTypes['TankReading']> = {
+  afterReading?: Resolver<ResolversTypes['Decimal'], ParentType, ContextType>;
+  beforeReading?: Resolver<Maybe<ResolversTypes['Decimal']>, ParentType, ContextType>;
+  productId?: Resolver<ResolversTypes['ObjectId'], ParentType, ContextType>;
+  productName?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  tankId?: Resolver<ResolversTypes['ObjectId'], ParentType, ContextType>;
+  tankLabel?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+};
+
+export type TankReadingRecordResolvers<ContextType = GraphqlContext, ParentType extends ResolversParentTypes['TankReadingRecord'] = ResolversParentTypes['TankReadingRecord']> = {
+  canManage?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  createdAt?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  createdByName?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  id?: Resolver<ResolversTypes['ObjectId'], ParentType, ContextType>;
+  kind?: Resolver<ResolversTypes['TankReadingKind'], ParentType, ContextType>;
+  lines?: Resolver<Array<ResolversTypes['DeliveryLine']>, ParentType, ContextType>;
+  notes?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  readingDate?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  revision?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  tankReadings?: Resolver<Array<ResolversTypes['TankReading']>, ParentType, ContextType>;
+  updatedAt?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  updatedByName?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+};
+
+export type TankReadingRecordPageResolvers<ContextType = GraphqlContext, ParentType extends ResolversParentTypes['TankReadingRecordPage'] = ResolversParentTypes['TankReadingRecordPage']> = {
+  items?: Resolver<Array<ResolversTypes['TankReadingRecord']>, ParentType, ContextType>;
+  totalCount?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+};
+
 export type TenantAccessResolvers<ContextType = GraphqlContext, ParentType extends ResolversParentTypes['TenantAccess'] = ResolversParentTypes['TenantAccess']> = {
   role?: Resolver<ResolversTypes['UserRole'], ParentType, ContextType>;
   tenant?: Resolver<ResolversTypes['TenantSummary'], ParentType, ContextType>;
@@ -2252,21 +2252,18 @@ export type Resolvers<ContextType = GraphqlContext> = {
   AttendanceStatus?: AttendanceStatusResolvers<ContextType>;
   CreateReportPayload?: CreateReportPayloadResolvers<ContextType>;
   Decimal?: GraphQLScalarType;
+  DeliveryLine?: DeliveryLineResolvers<ContextType>;
   DisposalBatch?: DisposalBatchResolvers<ContextType>;
   DisposalReading?: DisposalReadingResolvers<ContextType>;
   FinancialAmounts?: FinancialAmountsResolvers<ContextType>;
   FinancialBucket?: FinancialBucketResolvers<ContextType>;
   FinancialEntry?: FinancialEntryResolvers<ContextType>;
   FinancialSummary?: FinancialSummaryResolvers<ContextType>;
-  FuelDelivery?: FuelDeliveryResolvers<ContextType>;
-  FuelDeliveryLine?: FuelDeliveryLineResolvers<ContextType>;
-  FuelDeliveryPage?: FuelDeliveryPageResolvers<ContextType>;
   FuelPriceChange?: FuelPriceChangeResolvers<ContextType>;
   FuelPriceHistoryEntry?: FuelPriceHistoryEntryResolvers<ContextType>;
   FuelProduct?: FuelProductResolvers<ContextType>;
   FuelSetup?: FuelSetupResolvers<ContextType>;
   FuelTank?: FuelTankResolvers<ContextType>;
-  FuelTankReading?: FuelTankReadingResolvers<ContextType>;
   InventoryProduct?: InventoryProductResolvers<ContextType>;
   InventoryProductPage?: InventoryProductPageResolvers<ContextType>;
   LubricantSale?: LubricantSaleResolvers<ContextType>;
@@ -2287,6 +2284,9 @@ export type Resolvers<ContextType = GraphqlContext> = {
   StockMovement?: StockMovementResolvers<ContextType>;
   StockMovementPage?: StockMovementPageResolvers<ContextType>;
   StockMovementPageInfo?: StockMovementPageInfoResolvers<ContextType>;
+  TankReading?: TankReadingResolvers<ContextType>;
+  TankReadingRecord?: TankReadingRecordResolvers<ContextType>;
+  TankReadingRecordPage?: TankReadingRecordPageResolvers<ContextType>;
   TenantAccess?: TenantAccessResolvers<ContextType>;
   TenantMember?: TenantMemberResolvers<ContextType>;
   TenantSummary?: TenantSummaryResolvers<ContextType>;
