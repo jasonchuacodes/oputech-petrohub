@@ -71,7 +71,7 @@ export const updateTankReadingInputSchema = z.object({
   readingId: z.instanceof(Types.ObjectId),
   expectedRevision: z.number().int().min(0),
   readingDate: localDateSchema,
-  reading: positiveDecimalSchema,
+  entries: z.array(tankReadingEntrySchema).min(1).max(100),
   notes: optionalNotesSchema,
 }).strict()
 export type UpdateTankReadingInput = z.infer<typeof updateTankReadingInputSchema>

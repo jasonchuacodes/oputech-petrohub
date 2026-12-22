@@ -91,8 +91,7 @@ export class FuelDeliveryResolver {
     @CurrentTenant() tenant: AuthorizedTenant,
     @Args('input', new ZodValidationPipe(createTankReadingsInputSchema)) input: CreateTankReadingsInput,
   ): Promise<GraphqlMutation['createTankReadings']> {
-    const created = await this.deliveries.createReadings(tenant.tenantId, this.actor(actor, tenant.role), input)
-    return created.map((reading) => this.delivery(reading, true))
+    return this.delivery(await this.deliveries.createReadings(tenant.tenantId, this.actor(actor, tenant.role), input), true)
   }
 
   @Mutation('updateTankReading')

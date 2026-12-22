@@ -490,7 +490,7 @@ export type Mutation = {
   createPumpMeter: PumpMeter;
   createReport: CreateReportPayload;
   createShift: Shift;
-  createTankReadings: Array<FuelDelivery>;
+  createTankReadings: FuelDelivery;
   createTenant: TenantSummary;
   createUser: User;
   deactivateFuelProduct: FuelProduct;
@@ -1269,9 +1269,9 @@ export type UpdateSubmittedReportInput = {
 };
 
 export type UpdateTankReadingInput = {
+  entries: Array<TankReadingEntryInput>;
   expectedRevision: Scalars['Int']['input'];
   notes?: InputMaybe<Scalars['String']['input']>;
-  reading: Scalars['Decimal']['input'];
   readingDate: Scalars['String']['input'];
   readingId: Scalars['ObjectId']['input'];
 };
@@ -1941,7 +1941,7 @@ export type MutationResolvers<ContextType = GraphqlContext, ParentType extends R
   createPumpMeter?: Resolver<ResolversTypes['PumpMeter'], ParentType, ContextType, RequireFields<MutationCreatePumpMeterArgs, 'input'>>;
   createReport?: Resolver<ResolversTypes['CreateReportPayload'], ParentType, ContextType, RequireFields<MutationCreateReportArgs, 'input'>>;
   createShift?: Resolver<ResolversTypes['Shift'], ParentType, ContextType, RequireFields<MutationCreateShiftArgs, 'input'>>;
-  createTankReadings?: Resolver<Array<ResolversTypes['FuelDelivery']>, ParentType, ContextType, RequireFields<MutationCreateTankReadingsArgs, 'input'>>;
+  createTankReadings?: Resolver<ResolversTypes['FuelDelivery'], ParentType, ContextType, RequireFields<MutationCreateTankReadingsArgs, 'input'>>;
   createTenant?: Resolver<ResolversTypes['TenantSummary'], ParentType, ContextType, RequireFields<MutationCreateTenantArgs, 'input'>>;
   createUser?: Resolver<ResolversTypes['User'], ParentType, ContextType, RequireFields<MutationCreateUserArgs, 'input'>>;
   deactivateFuelProduct?: Resolver<ResolversTypes['FuelProduct'], ParentType, ContextType, RequireFields<MutationDeactivateFuelProductArgs, 'input'>>;

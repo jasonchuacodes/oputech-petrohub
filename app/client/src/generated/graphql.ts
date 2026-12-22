@@ -434,9 +434,9 @@ export type UpdateSubmittedReportInput = {
 };
 
 export type UpdateTankReadingInput = {
+  entries: Array<TankReadingEntryInput>;
   expectedRevision: number;
   notes?: string | null | undefined;
-  reading: string;
   readingDate: string;
   readingId: string;
 };
@@ -705,7 +705,7 @@ export type CreateTankReadingsMutationVariables = Exact<{
 }>;
 
 
-export type CreateTankReadingsMutation = { createTankReadings: Array<{ id: string, eventType: FuelDeliveryEventType, canManage: boolean, deliveryDate: string, notes: string | null, createdByName: string, updatedByName: string | null, createdAt: string, updatedAt: string, revision: number, lines: Array<{ productId: string, productName: string, quantity: string }>, readings: Array<{ tankId: string, tankLabel: string, productId: string, productName: string, beforeReading: string | null, afterReading: string }> }> };
+export type CreateTankReadingsMutation = { createTankReadings: { id: string, eventType: FuelDeliveryEventType, canManage: boolean, deliveryDate: string, notes: string | null, createdByName: string, updatedByName: string | null, createdAt: string, updatedAt: string, revision: number, lines: Array<{ productId: string, productName: string, quantity: string }>, readings: Array<{ tankId: string, tankLabel: string, productId: string, productName: string, beforeReading: string | null, afterReading: string }> } };
 
 export type UpdateTankReadingMutationVariables = Exact<{
   input: UpdateTankReadingInput;

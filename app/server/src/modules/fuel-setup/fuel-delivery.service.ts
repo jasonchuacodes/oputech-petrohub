@@ -179,72 +179,39 @@ export class FuelDeliveryService {
 
   async createReadings(tenantId: Types.ObjectId, actor: FuelDeliveryActor, input: CreateTankReadingsInput) {
     this.assertUnique(input.entries.map((entry) => entry.tankId), 'Each tank can only be entered once.')
-    const tankIds = input.entries.map((entry) => entry.tankId)
-    const tanks = await this.tanks.find({
-      _id: { $in: tankIds },
-      tenantId,
-      status: FuelSetupStatus.ACTIVE,
-    }).lean<TankRecord[]>().exec()
-    if (tanks.length !== tankIds.length) throw new InvalidInputException('Select active fuel tanks.')
-    const tanksById = new Map(tanks.map((tank) => [tank._id.toHexString(), tank]))
-    const productIds = Array.from(new Set(tanks.map((tank) => tank.productId.toHexString())))
-      .map((hex) => new Types.ObjectId(hex))
-    const products = await this.products.find({
-      _id: { $in: productIds },
-      tenantId,
-    }).lean<ProductRecord[]>().exec()
-    const productsById = new Map(products.map((product) => [product._id.toHexString(), product]))
+    const existing = await this.deliveries
+      .findOne({ tenantId, idempotencyKey: input.idempotencyKey })
+      .lean<FuelDeliveryRecord>()
+      .exec()
+    if (existing) return this.assertMatchingReadingCreate(existing, input, actor.userId)
 
-    const created: FuelDeliveryRecord[] = []
-    for (const entry of input.entries) {
-      const tank = tanksById.get(entry.tankId.toHexString())!
-      const product = productsById.get(tank.productId.toHexString())
-      if (!product) throw new InvalidInputException('Select active fuel tanks.')
-      const idempotencyKey = `${input.idempotencyKey}:${entry.tankId.toHexString()}`
-      const existing = await this.deliveries
-        .findOne({ tenantId, idempotencyKey })
+    const snapshots = await this.readingSnapshots(tenantId, input.entries)
+    try {
+      const reading = await this.deliveries.create({
+        tenantId,
+        deliveryDate: input.readingDate,
+        eventType: FuelDeliveryEventType.READING,
+        lines: [],
+        readings: snapshots,
+        notes: input.notes,
+        createdById: actor.userId,
+        createdByName: actor.name,
+        idempotencyKey: input.idempotencyKey,
+      })
+      return reading.toObject<FuelDeliveryRecord>()
+    } catch (error) {
+      if (!isDuplicateKeyError(error)) throw error
+      const winner = await this.deliveries
+        .findOne({ tenantId, idempotencyKey: input.idempotencyKey })
         .lean<FuelDeliveryRecord>()
         .exec()
-      if (existing) {
-        if (!existing.createdById.equals(actor.userId) || existing.deletedAt) {
-          throw new ConflictException('This idempotency key was already used for another tank reading.')
-        }
-        created.push(existing)
-        continue
-      }
-      try {
-        const reading = await this.deliveries.create({
-          tenantId,
-          deliveryDate: input.readingDate,
-          eventType: FuelDeliveryEventType.READING,
-          lines: [],
-          readings: [{
-            tankId: tank._id,
-            tankLabel: tank.label,
-            productId: product._id,
-            productName: product.name,
-            afterReading: decimal128(entry.reading),
-          }],
-          notes: input.notes,
-          createdById: actor.userId,
-          createdByName: actor.name,
-          idempotencyKey,
-        })
-        created.push(reading.toObject<FuelDeliveryRecord>())
-      } catch (error) {
-        if (!isDuplicateKeyError(error)) throw error
-        const winner = await this.deliveries
-          .findOne({ tenantId, idempotencyKey })
-          .lean<FuelDeliveryRecord>()
-          .exec()
-        if (!winner) throw new ConflictException('Unable to record this tank reading.')
-        created.push(winner)
-      }
+      if (!winner) throw new ConflictException('Unable to record this tank reading.')
+      return this.assertMatchingReadingCreate(winner, input, actor.userId)
     }
-    return created
   }
 
   async updateReading(tenantId: Types.ObjectId, actor: FuelDeliveryActor, input: UpdateTankReadingInput) {
+    this.assertUnique(input.entries.map((entry) => entry.tankId), 'Each tank can only be entered once.')
     const existing = await this.deliveries
       .findOne({ _id: input.readingId, tenantId, deletedAt: { $exists: false } })
       .lean<FuelDeliveryRecord>()
@@ -257,8 +224,12 @@ export class FuelDeliveryService {
     if (existing.revision !== input.expectedRevision) {
       throw new ConflictException('Tank reading changed. Refresh and try again.')
     }
-    const reading = existing.readings[0]
-    if (!reading) throw new ConflictException('Tank reading changed. Refresh and try again.')
+    const existingTanks = new Set(existing.readings.map((reading) => reading.tankId.toHexString()))
+    const inputTanks = new Set(input.entries.map((entry) => entry.tankId.toHexString()))
+    if (!sameSet(existingTanks, inputTanks)) {
+      throw new InvalidInputException('Tanks cannot be changed. Delete this reading and create a new one instead.')
+    }
+    const readingsByTank = new Map(existing.readings.map((reading) => [reading.tankId.toHexString(), reading]))
     const updated = await this.deliveries.findOneAndUpdate(
       {
         _id: input.readingId,
@@ -270,13 +241,16 @@ export class FuelDeliveryService {
       {
         $set: {
           deliveryDate: input.readingDate,
-          readings: [{
-            tankId: reading.tankId,
-            tankLabel: reading.tankLabel,
-            productId: reading.productId,
-            productName: reading.productName,
-            afterReading: decimal128(input.reading),
-          }],
+          readings: input.entries.map((entry) => {
+            const snapshot = readingsByTank.get(entry.tankId.toHexString())!
+            return {
+              tankId: snapshot.tankId,
+              tankLabel: snapshot.tankLabel,
+              productId: snapshot.productId,
+              productName: snapshot.productName,
+              afterReading: decimal128(entry.reading),
+            }
+          }),
           ...(input.notes ? { notes: input.notes } : {}),
           updatedById: actor.userId,
           updatedByName: actor.name,
@@ -373,6 +347,52 @@ export class FuelDeliveryService {
     }
   }
 
+  private async readingSnapshots(tenantId: Types.ObjectId, entries: CreateTankReadingsInput['entries']) {
+    const tankIds = entries.map((entry) => entry.tankId)
+    const tanks = await this.tanks.find({
+      _id: { $in: tankIds },
+      tenantId,
+      status: FuelSetupStatus.ACTIVE,
+    }).lean<TankRecord[]>().exec()
+    if (tanks.length !== tankIds.length) throw new InvalidInputException('Select active fuel tanks.')
+    const tanksById = new Map(tanks.map((tank) => [tank._id.toHexString(), tank]))
+    const productIds = Array.from(new Set(tanks.map((tank) => tank.productId.toHexString())))
+      .map((hex) => new Types.ObjectId(hex))
+    const products = await this.products.find({
+      _id: { $in: productIds },
+      tenantId,
+    }).lean<ProductRecord[]>().exec()
+    const productsById = new Map(products.map((product) => [product._id.toHexString(), product]))
+
+    return entries.map((entry) => {
+      const tank = tanksById.get(entry.tankId.toHexString())!
+      const product = productsById.get(tank.productId.toHexString())
+      if (!product) throw new InvalidInputException('Select active fuel tanks.')
+      return {
+        tankId: tank._id,
+        tankLabel: tank.label,
+        productId: product._id,
+        productName: product.name,
+        afterReading: decimal128(entry.reading),
+      }
+    })
+  }
+
+  private assertMatchingReadingCreate(
+    existing: FuelDeliveryRecord,
+    input: CreateTankReadingsInput,
+    actorId: Types.ObjectId,
+  ) {
+    if (
+      !existing.createdById.equals(actorId) ||
+      existing.deletedAt ||
+      existing.deliveryDate !== input.readingDate ||
+      existing.notes !== input.notes ||
+      !sameReadingEntries(existing.readings, input.entries)
+    ) throw new ConflictException('This idempotency key was already used for another tank reading.')
+    return existing
+  }
+
   private assertMatchingCreate(existing: FuelDeliveryRecord, input: CreateFuelDeliveryInput, actorId: Types.ObjectId) {
     if (
       !existing.createdById.equals(actorId) ||
@@ -444,6 +464,17 @@ function sameReadings(existing: FuelDeliveryRecord, input: CreateFuelDeliveryInp
     return stored !== undefined && stored.beforeReading !== undefined &&
       decimal(stored.beforeReading).equals(reading.beforeReading) &&
       decimal(stored.afterReading).equals(reading.afterReading)
+  })
+}
+
+function sameReadingEntries(
+  stored: Array<{ tankId: Types.ObjectId; afterReading: Types.Decimal128 }>,
+  submitted: Array<{ tankId: Types.ObjectId; reading: string }>,
+) {
+  const byTank = new Map(stored.map((entry) => [entry.tankId.toHexString(), entry.afterReading]))
+  return byTank.size === submitted.length && submitted.every((entry) => {
+    const value = byTank.get(entry.tankId.toHexString())
+    return value !== undefined && decimal(value).equals(entry.reading)
   })
 }
 
